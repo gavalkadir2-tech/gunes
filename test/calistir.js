@@ -17,6 +17,8 @@ function kutuphaneYolu(paket, dosya){
   return null;
 }
 const KUTUPHANE = {xlsx:kutuphaneYolu("xlsx", "dist/xlsx.full.min.js"), qr:kutuphaneYolu("qrcode-generator", "qrcode.js"), zip:kutuphaneYolu("jszip", "dist/jszip.min.js")};
+// 3B görüntüleyici (cad3b.js) için three.js: test/node_modules/three
+const THREE_KOK = (() => { const d = path.join(BURA, "node_modules", "three"); return fs.existsSync(path.join(d, "build", "three.module.js")) ? d : null; })();
 
 function sunucu(){
   return new Promise(res => {
@@ -57,7 +59,8 @@ function ortam(tarayici, adres, hatalar){
       pg.kapat = () => ctx.close();
       return pg;
     },
-    kutuphane:KUTUPHANE
+    kutuphane:KUTUPHANE,
+    threeKok:THREE_KOK
   };
 }
 
@@ -65,7 +68,8 @@ async function main(){
   const secim = process.argv[2];
   const dosyalar = fs.readdirSync(BURA).filter(f => /\.test\.js$/.test(f) && (!secim || f.indexOf(secim) >= 0)).sort();
   const s = await sunucu(), adres = "http://127.0.0.1:" + s.address().port;
-  const tarayici = await chromium.launch();
+  // WebGL (3B görüntüleyici) ekran kartı olmadan yazılımla çizilir
+  const tarayici = await chromium.launch({args:["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"]});
   let gecen = 0, kalan = 0;
   for(const f of dosyalar){
     const testler = [];
