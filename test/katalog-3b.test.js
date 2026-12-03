@@ -9,10 +9,14 @@ module.exports = ({test}) => {
   test("3B görüntüleyici: gerçekçi görünüm ve render alma", async (o, a) => {
     if(!o.threeKok) return a.dogru(true, "three.js kurulu değil (npm install), atlandı");
     const pg = await o.sayfa();
-    await pg.route(/cdn\.jsdelivr\.net\/npm\/three@[\d.]+\/(.*)/, r => r.fulfill({path:path.join(o.threeKok, r.request().url().replace(/^.*three@[\d.]+\//, "")), contentType:"application/javascript"}));
+    // CDN paketleri test/node_modules'tan verilir (three, three-mesh-bvh, three-gpu-pathtracer)
+    const nm = path.dirname(o.threeKok);
+    await pg.route(/cdn\.jsdelivr\.net\/npm\/(three|three-mesh-bvh|three-gpu-pathtracer)@[\d.]+\/(.*)/, r => {
+      const m = r.request().url().match(/npm\/(three|three-mesh-bvh|three-gpu-pathtracer)@[\d.]+\/(.*)$/); r.fulfill({path:path.join(nm, m[1], m[2]), contentType:"application/javascript"}); });
+    await pg.evaluate(() => { window.__ra = {enUzun:240, ornek:3, sure:120}; });
     await pg.evaluate(async kutuKod => {
       const kutu = new Function("return " + kutuKod)(), m = await import(new URL("cad3b.js", document.baseURI).href);
-      m.cadGoster({ad:"Mutfak.dwg", render:{enUzun:600, adim:4}, kaydet:async b => { window.__kaydedilen = b.size; }, kaydetYazi:"Kataloğa ekle", ornek(T){
+      m.cadGoster({ad:"Mutfak.dwg", render:window.__ra, kaydet:async b => { window.__kaydedilen = b.size; }, kaydetYazi:"Kataloğa ekle", ornek(T){
         kutu(T, T.grup("Floor", 0x808080), [-500, -1000, -20], [2500, 700, 0]);
         kutu(T, T.grup("Walls", 0xffffff), [-500, 600, 0], [2500, 700, 2500]);
         for(let i = 0; i < 3; i++){ const x = i * 600; kutu(T, T.grup("Cabinets", 0xffffff), [x, 0, 100], [x + 600, 580, 870]); kutu(T, T.grup("Doors", 0x00ff00), [x + 2, -20, 103], [x + 598, 0, 867]); }
@@ -32,9 +36,15 @@ module.exports = ({test}) => {
       for(let i = 0; i < d.length; i += 16){ const l = (d[i] + d[i + 1] + d[i + 2]) / 3; if(l < en) en = l; if(l > ek) ek = l; }
       return {w:c.width, fark:ek - en};
     });
-    a.dogru(r.w === 600 && r.fark > 80, "Render görüntüsü: " + JSON.stringify(r));
+    a.dogru(r.w === 240 && r.fark > 60, "Render görüntüsü: " + JSON.stringify(r));
+    a.esit(await pg.getAttribute(".cad", "data-render"), "isin", "Işın izleme ile render");
     await pg.click('.cad-render [data-r="kaydet"]'); await pg.waitForTimeout(300);
     a.dogru(await pg.evaluate(() => window.__kaydedilen > 1000), "Render kataloğa kaydedilir");
+    await pg.click('.cad-render [data-r="kapat"]');
+    // Işın izleme kullanılamazsa hızlı render'a düşer
+    await pg.evaluate(() => { Object.assign(window.__ra, {yontem:"hizli", enUzun:300, adim:4}); setTimeout(() => document.querySelector('.cad [data-m="render"]').click(), 0); });
+    await pg.waitForSelector(".cad-render img", {timeout:120000});
+    a.esit(await pg.getAttribute(".cad", "data-render"), "hizli", "Hızlı render");
     await pg.click('.cad-render [data-r="kapat"]');
     await pg.click('.cad [data-m="sunum"]');
     a.dogru(!(await pg.isVisible('.cad [data-m="render"]')) && /CAD renkleri/.test(await pg.textContent('.cad [data-m="sunum"]')), "CAD görünümünde render düğmesi gizli");

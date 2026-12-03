@@ -9,7 +9,9 @@
     "jszip": "3.10.1",
     "playwright": "1.63.0",
     "qrcode-generator": "1.4.4",
-    "three": "^0.186.0",
+    "three": "0.186.0",
+    "three-gpu-pathtracer": "0.0.27",
+    "three-mesh-bvh": "0.9.16",
     "xlsx": "0.18.5"
   }
 }
