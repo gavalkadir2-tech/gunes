@@ -69,3 +69,6 @@ do $$ begin
     alter publication supabase_realtime add table public.malzeme_kutuphanesi;
   end if;
 end $$;
+
+-- Supabase API'nin yeni tabloyu hemen görmesi için tablo listesini yenile
+notify pgrst, 'reload schema';
