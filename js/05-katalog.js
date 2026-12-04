@@ -55,6 +55,7 @@ function ekranKatalog(){
       '<div class="buton-sira"><button class="buton altin" data-is="katalogSunum">' + ik("oynat") + (f === "hepsi" ? 'Sunumu başlat' : esc(f) + ' sunumu') + '</button>' +
       (cevrimici ? '<button class="buton saydam yonetici-ozel" data-git="paylas-form/' + (f === "hepsi" ? "-" : encodeURIComponent(f)) + '">' + ik("mesaj") + 'Müşteriye gönder</button>' : '') +
       '<button class="buton saydam" data-is="cadYerel">' + ik("kup") + '3B çizim aç</button>' +
+      '<button class="buton saydam" data-git="malzemekutuphanesi">' + ik("katalog") + 'Malzeme kütüphanesi</button>' +
       '<button class="buton saydam yonetici-ozel" data-git="' + yeniYer + '">' + ik("arti") + 'Yeni proje</button></div></div>' +
     '<div class="kat-izgara">' + kutu("Tümü", "hepsi", projeler) + kat.map(k => kutu(k, k, projeler.filter(p => p.kategori === k))).join("") + '</div>' +
     bolum((f === "hepsi" ? "Tüm projeler" : esc(f)) + " (" + sec.length + ")", '<span class="yonetici-ozel" style="display:flex;gap:14px">' +

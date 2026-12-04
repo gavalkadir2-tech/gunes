@@ -1,0 +1,184 @@
+// Malzeme kütüphanesi (js/24): ADeko .xmat / .xinfo aktarımı, dosya türü denetimi, aktarım raporu, elle ekleme, arama ve süzme.
+// Gerçek (lisanslı) ADeko dosyaları kullanılmaz: tüm dosyalar test sırasında yapay olarak üretilir.
+
+// Tarayıcıda yapay ADeko dosyaları üretir; [{name, mimeType, b64}] döndürür
+const dosyalariUret = () => (async () => {
+  const resim = async (en, boy, renk, tur) => {
+    const c = document.createElement("canvas"); c.width = en; c.height = boy; const g = c.getContext("2d");
+    const d = g.createImageData(en, boy);
+    for(let i = 0; i < d.data.length; i += 4){ const r = typeof renk === "function" ? renk(i / 4) : renk; d.data.set(r, i); }
+    g.putImageData(d, 0, 0);
+    return new Promise(r => c.toBlob(r, tur || "image/png", .9));
+  };
+  const metin = s => new Blob([s], {type:"text/plain"});
+  const xmat = (renk, spec, norm, olcek) => '<?xml version="1.0"?>\n<material version="6.1">\n  <color>' + renk + '</color>\n' + (spec ? '  <specular>' + spec + '</specular>\n' : '') +
+    (norm ? '  <normal>' + norm + '</normal>\n' : '') + '  <transform>\n    <rotation>1 0 0 0 1 0 0 0 1</rotation>\n    <translation>0 0 0</translation>\n    <scale>' + olcek + '</scale>\n  </transform>\n' +
+    '  <isTranslucent>false</isTranslucent>\n  <hint/>\n</material>';
+  const l = {
+    "001Beyaz Lak EgePres.xmat": metin(xmat("001Beyaz Lak EgePres_color.png", "001Beyaz Lak EgePres_specular.png", "001Beyaz Lak EgePres_normal.png", "2.5 2.5 1")),
+    "001Beyaz Lak EgePres.xinfo": metin('<info version="1"><tags>Egepres Lake</tags><grain>none</grain><code>EP-001 B</code><name/></info>'),
+    "001Beyaz Lak EgePres_color.png": await resim(1, 1, [245, 245, 240, 255]),
+    "001Beyaz Lak EgePres_specular.png": await resim(1, 1, [100, 100, 100, 229]),
+    "001Beyaz Lak EgePres_normal.png": await resim(1, 1, [128, 128, 255, 255]),
+    "004 ash brown.xmat": metin(xmat("004 ash brown_color.jpg", "004 ash brown_specular.png", "", "1 1.5 1")),
+    "004 ash brown.xinfo": metin('<info><tags>Wood</tags><grain>yy</grain><code></code><name>Dişbudak kahve</name></info>'),
+    "004 ash brown_color.jpg": await resim(64, 64, i => (i % 7 < 3 ? [120, 80, 50, 255] : [100, 66, 40, 255]), "image/jpeg"),
+    "004 ash brown_thumb.png": await resim(32, 32, [110, 72, 45, 255]),
+    "sahte.png": metin("bu bir resim değil"),
+    "notlar.txt": metin("ADeko notları"),
+    "yetim.xinfo": metin('<info><tags>x</tags><grain>none</grain></info>'),
+    "bozuk.xmat": metin("<material><color>eksik"),
+    "kullanilmayan.png": await resim(2, 2, [0, 0, 0, 255])
+  };
+  const tur = ad => /\.png$/.test(ad) ? "image/png" : /\.jpe?g$/.test(ad) ? "image/jpeg" : "application/octet-stream";
+  const sonuc = [];
+  for(const [ad, b] of Object.entries(l)){
+    const u = new Uint8Array(await b.arrayBuffer()); let s = ""; u.forEach(x => { s += String.fromCharCode(x); });
+    sonuc.push({name:ad, mimeType:tur(ad), b64:btoa(s)});
+  }
+  return sonuc;
+})();
+const dosyalar = l => l.map(d => ({name:d.name, mimeType:d.mimeType, buffer:Buffer.from(d.b64, "base64")}));
+
+module.exports = ({test}) => {
+  test("ADeko aktarımı: .xmat/.xinfo okunur, dosya türleri denetlenir, rapor gösterilir, kütüphaneye ayrı kopya eklenir", async (o, a) => {
+    const pg = await o.sayfa({bulut:true});
+    await pg.evaluate(() => { window.__yuklenen = []; const f = sb.storage.from.bind(sb.storage);
+      sb.storage.from = b => Object.assign(f(b), {upload:async (y, dosya, op) => { window.__yuklenen.push({y, tur:op.contentType, boyut:dosya.size}); return {error:null}; }}); });
+    const uret = await pg.evaluate(dosyalariUret);
+    await pg.git("malzeme-aktar");
+    a.dogru(await pg.isVisible("text=ADeko dosyaları yalnız okunur"), "Özgün dosyaların değiştirilmeyeceği yazmalı");
+    await pg.setInputFiles("#aDosya", dosyalar(uret));
+    await pg.waitForSelector(".aktarim-liste", {timeout:15000});
+    const on = await pg.evaluate(() => aktarim.malzemeler.map(m => ({ad:m.ad, kat:m.kategori, ur:m.uretici, kod:m.kod || "", yon:m.yon, yuzey:m.yuzey, p:m.parlaklik, r:m.puruzluluk, o:m.olcek, sec:m.sec})));
+    a.esit(on.length, 2, "İki geçerli malzeme bulunmalı");
+    const lak = on.find(m => m.ad === "001Beyaz Lak EgePres"), ag = on.find(m => m.ad === "Dişbudak kahve");
+    a.esit([lak.kat, lak.ur, lak.kod, lak.yon, lak.o], ["Lake", "Egepres", "EP-001 B", "Yok", {u:2.5, v:2.5}], "Lake malzemesi alanları");
+    a.yakin(lak.p, 39, "Parlaklık (specular RGB 100)", 2); a.yakin(lak.r, 10, "Pürüzlülük (specular alfa 229)", 3);
+    a.esit(lak.yuzey, "Parlak");
+    a.esit([ag.kat, ag.yon, ag.o, ag.yuzey], ["Ahşap", "Dikey", {u:1, v:1.5}, "Mat"], "Ahşap malzemesi: ad xinfo'dan, damar dikey, specular yok → varsayılan");
+    // Rapor: hiçbir sorun sessizce geçilmez
+    const rap = await pg.textContent(".aktarim-rapor");
+    [["sahte.png", "gerçek bir PNG resmi değil"], ["notlar.txt", "desteklenmeyen tür"], ["yetim.xinfo", ".xmat dosyası olmadığı"], ["bozuk.xmat", "XML bozuk"],
+     ["kullanilmayan.png", "hiçbir .xmat"], ["004 ash brown", "004 ash brown_specular.png bulunamadı"], ["Parlaklık", "tahmin edildi"]].forEach(([d, m]) =>
+      a.dogru(rap.indexOf(d) >= 0 && rap.indexOf(m) >= 0, "Raporda olmalı: " + d + " / " + m));
+    // Üretici düzeltilip aktarılır
+    await pg.fill('[data-aktar="1|uretici"]', "AGT"); await pg.dispatchEvent('[data-aktar="1|uretici"]', "change");
+    await pg.click('[data-is="aktarimBaslat"]');
+    await pg.waitForSelector("text=Aktarım tamamlandı", {timeout:15000});
+    const k = await pg.evaluate(() => veri.malzeme_kutuphanesi.map(m => ({ad:m.ad, ur:m.uretici, kaynak:m.kaynak, kAd:m.kaynakAd, doku:Object.keys(m.doku).sort(), kucuk:/^data:image\/jpeg/.test(m.doku.kucuk || ""),
+      renk:m.renk, olcek:m.ek.adeko.xmat.scale, tahmin:m.ek.tahmin})).sort((x, y) => x.ad.localeCompare(y.ad)));
+    a.esit(k.map(m => [m.ad, m.ur, m.kaynak, m.kAd]), [["001Beyaz Lak EgePres", "Egepres", "ADeko 22", "001Beyaz Lak EgePres"], ["Dişbudak kahve", "AGT", "ADeko 22", "004 ash brown"]]);
+    a.esit(k[0].doku, ["kucuk"], "1×1 düz dokular dosya olarak yüklenmez (değerler kayıtta)");
+    a.esit(k[1].doku, ["kucuk", "renk"], "Ahşap renk dokusu yüklenir");
+    a.dogru(k[0].kucuk && k[1].kucuk, "Kart önizlemesi");
+    a.esit([k[0].renk, k[0].olcek, k[0].tahmin], ["#f5f5f0", "2.5 2.5 1", true], "Ortalama renk ve ham ADeko ölçeği saklanmalı");
+    const yuk = await pg.evaluate(() => window.__yuklenen);
+    a.esit(yuk.length, 1); a.dogru(/^malzeme\/[\w]+\/renk_\w+\.jpg$/.test(yuk[0].y) && yuk[0].tur === "image/jpeg", "Özel depoda malzeme/<id>/ altına: " + yuk[0].y);
+    a.dogru(await pg.evaluate(() => (__db.malzeme_kutuphanesi || []).length === 2 && __db.malzeme_kutuphanesi[0].kaynak_ad !== undefined), "Veritabanına snake_case sütunlarla yazılmalı");
+    // Aynı dosyalar yeniden seçilince "kütüphanede var" olarak seçilmeden gelir
+    await pg.click('[data-is="aktarimIptal"]');
+    await pg.setInputFiles("#aDosya", dosyalar(uret));
+    await pg.waitForSelector(".aktarim-liste", {timeout:15000});
+    a.esit(await pg.evaluate(() => aktarim.malzemeler.map(m => [m.sec, !!m.mevcut])), [[false, true], [false, true]], "Tekrar aktarımda çift kayıt önlenmeli");
+    a.dogru(/kütüphanede var/.test(await pg.textContent(".aktarim-liste")), "Mevcut uyarısı");
+    // Kütüphane ekranı ve kart
+    await pg.git("malzemekutuphanesi");
+    a.esit(await pg.locator(".malzeme-izgara .proje-kart").count(), 2);
+    const id = await pg.evaluate(() => veri.malzeme_kutuphanesi.find(m => m.uretici === "AGT").id);
+    await pg.git("malzeme/" + id);
+    const t = await pg.textContent("main");
+    a.dogru(/Dişbudak kahve/.test(t) && /AGT/.test(t) && /Dikey/.test(t) && /Özgün ADeko bilgileri/.test(t), "Malzeme kartı");
+    await pg.kapat();
+  });
+
+  test("ZIP içinden ADeko aktarımı ve ZIP imza denetimi", async (o, a) => {
+    if(!o.kutuphane.zip) return a.dogru(true, "jszip kurulu değil, atlandı");
+    const pg = await o.sayfa();
+    const uret = await pg.evaluate(dosyalariUret);
+    const r = await pg.evaluate(async l => {
+      await jszipYukle();
+      const z = new JSZip(), kl = z.folder("materials").folder("Lake");
+      l.filter(d => /EgePres/.test(d.name)).forEach(d => kl.file(d.name, Uint8Array.from(atob(d.b64), c => c.charCodeAt(0))));
+      z.file("materials/Thumbs.db", "x");
+      const zip = new File([await z.generateAsync({type:"blob"})], "adeko.zip"), sahte = new File(["merhaba"], "sahte.zip");
+      const s = await adekoOku([zip, sahte]);
+      return {ad:s.malzemeler.map(m => m.ad), kat:s.malzemeler.map(m => m.kategori), rapor:s.rapor.map(x => x.tur + ":" + x.dosya + ":" + x.mesaj)};
+    }, uret);
+    a.esit([r.ad, r.kat], [["001Beyaz Lak EgePres"], ["Lake"]]);
+    a.dogru(r.rapor.some(x => /^hata:sahte\.zip:.*gerçek bir ZIP/.test(x)), "Sahte ZIP reddedilmeli: " + r.rapor.join(" | "));
+    a.dogru(r.rapor.some(x => /desteklenmeyen tür.*Thumbs\.db/.test(x)), "ZIP içindeki desteklenmeyen dosya raporlanmalı");
+    await pg.kapat();
+  });
+
+  test("Elle malzeme ekleme (AGT, Kastamonu Entegre …), ürün koduyla arama, süzme; katalog ekranı bozulmaz", async (o, a) => {
+    const pg = await o.sayfa();
+    await pg.git("katalog");
+    a.dogru(await pg.isVisible('[data-git="malzemekutuphanesi"]'), "Katalogda kütüphane girişi");
+    a.dogru(await pg.isVisible('[data-is="cadYerel"]') && await pg.isVisible('[data-is="katalogSunum"]'), "Katalogdaki mevcut düğmeler yerinde");
+    await pg.click('[data-git="malzemekutuphanesi"]'); await pg.waitForTimeout(150);
+    a.dogru(/henüz malzeme yok/.test(await pg.textContent("main")), "Boş kütüphane");
+    const ekle = async (ad, ur, kod, kat, yuzey) => {
+      await pg.git("malzeme-form/-");
+      await pg.fill("#mAd", ad); await pg.fill("#mUretici", ur); await pg.fill("#mKod", kod);
+      await pg.click('.secenekler[data-ad="kategori"] [data-deger="' + kat + '"]');
+      await pg.click('.secenekler[data-ad="yuzey"] [data-deger="' + yuzey + '"]');
+      await pg.click('[data-is="malzemeKaydet"]'); await pg.waitForTimeout(250);
+    };
+    await ekle("Antrasit mat", "AGT", "AGT 715", "MDF", "Süper mat");
+    a.dogru(/^#malzeme\//.test(await pg.evaluate(() => location.hash)), "Kayıttan sonra malzeme kartı açılmalı");
+    await ekle("Beyaz suntalam", "Kastamonu Entegre", "KE-1010", "Suntalam", "Mat");
+    await ekle("Calacatta", "Yıldız Entegre", "YE 55", "Mermer", "Parlak");
+    // Hatalı değerler kaydedilmez
+    await pg.git("malzeme-form/-"); await pg.fill("#mAd", "Deneme"); await pg.fill("#mParlak", "150"); await pg.click('[data-is="malzemeKaydet"]'); await pg.waitForTimeout(150);
+    a.dogru(/0 ile 100/.test(await pg.textContent("#hata")), "Parlaklık sınırı");
+    await pg.fill("#mParlak", "20"); await pg.fill("#mRenk", "beyaz"); await pg.click('[data-is="malzemeKaydet"]'); await pg.waitForTimeout(150);
+    a.dogru(/#rrggbb/.test(await pg.textContent("#hata")), "Renk biçimi");
+    const r = await pg.evaluate(() => veri.malzeme_kutuphanesi.map(m => [m.ad, m.uretici, m.kategori, m.yuzey, m.kaynak]).sort());
+    a.esit(r, [["Antrasit mat", "AGT", "MDF", "Süper mat", "Elle eklendi"], ["Beyaz suntalam", "Kastamonu Entegre", "Suntalam", "Mat", "Elle eklendi"],
+      ["Calacatta", "Yıldız Entegre", "Mermer", "Parlak", "Elle eklendi"]]);
+    // Arama: ürün kodu boşluk / tire farkı gözetmeden, marka adıyla, Türkçe küçük harf
+    a.esit(await pg.evaluate(() => [malzemeAra(veri.malzeme_kutuphanesi, "agt715").map(m => m.ad), malzemeAra(veri.malzeme_kutuphanesi, "ke 1010").map(m => m.ad),
+      malzemeAra(veri.malzeme_kutuphanesi, "YILDIZ").map(m => m.ad), malzemeAra(veri.malzeme_kutuphanesi, "kastamonu mat").map(m => m.ad)]),
+      [["Antrasit mat"], ["Beyaz suntalam"], ["Calacatta"], ["Beyaz suntalam"]]);
+    await pg.git("malzemekutuphanesi");
+    await pg.fill("#mAra", "ke-1010"); await pg.waitForTimeout(300);
+    a.esit(await pg.locator(".malzeme-izgara .proje-kart").count(), 1, "Ekranda arama");
+    await pg.fill("#mAra", ""); await pg.waitForTimeout(300);
+    await pg.click('[data-is="malzemeKat"][data-arg="Mermer"]'); await pg.waitForTimeout(150);
+    a.esit(await pg.locator(".malzeme-izgara .proje-kart").count(), 1, "Kategori süzgeci");
+    await pg.click('[data-is="malzemeKat"][data-arg="hepsi"]'); await pg.waitForTimeout(150);
+    await pg.selectOption('[data-malzeme-filtre="uretici"]', "AGT"); await pg.waitForTimeout(150);
+    a.esit(await pg.locator(".malzeme-izgara .proje-kart").count(), 1, "Üretici süzgeci");
+    // Düzenleme ve silme (çöp kutusuna)
+    const id = await pg.evaluate(() => veri.malzeme_kutuphanesi.find(m => m.ad === "Calacatta").id);
+    await pg.git("malzeme-form/" + id); await pg.fill("#mKod", "YE-56"); await pg.click('[data-is="malzemeKaydet"]'); await pg.waitForTimeout(250);
+    a.esit(await pg.evaluate(i => bul("malzeme_kutuphanesi", i).kod, id), "YE-56");
+    await pg.git("malzeme/" + id); await pg.click('[data-is="malzemeSil"]'); await pg.click('.perde [data-c="evet"]'); await pg.waitForTimeout(300);
+    a.esit(await pg.evaluate(() => veri.malzeme_kutuphanesi.length), 2);
+    a.dogru(await pg.evaluate(() => cop.some(e => /Calacatta/.test(e.baslik))), "Silinen malzeme çöp kutusunda");
+    await pg.kapat();
+  });
+
+  test("Usta kütüphaneyi görür ama aktaramaz / düzenleyemez; tablo yoksa kurulum uyarısı", async (o, a) => {
+    const pg = await o.sayfa({bulut:true});
+    await pg.evaluate(() => {
+      __db.malzeme_kutuphanesi = [{id:"m1", ad:"Ceviz", uretici:"Egger", kod:"H3700", kategori:"Ahşap", renk:"#7a5230", yuzey:"Mat", parlaklik:10, puruzluluk:70, olcek:{u:1, v:1}, yon:"Dikey",
+        etiketler:"", aciklama:"", kaynak:"Elle eklendi", kaynak_ad:"", doku:{}, ek:{}, olusma:1, surum:1, degisme:Date.now(), degistiren:""}];
+      localStorage.setItem("__sahte_db", JSON.stringify(__db)); localStorage.setItem("__yonetici", "0"); localStorage.setItem("__eposta", "ali@gunesmobilya.app");
+    });
+    await pg.reload(); await pg.waitForFunction(() => typeof hazir !== "undefined" && hazir);
+    await pg.waitForFunction(() => veri.malzeme_kutuphanesi.length === 1 && !yetki.yonetici, null, {timeout:10000});
+    await pg.git("malzemekutuphanesi");
+    a.esit(await pg.locator(".malzeme-izgara .proje-kart").count(), 1, "Usta listeyi görür");
+    a.dogru(!(await pg.isVisible('[data-git="malzeme-aktar"]')), "Usta aktarım düğmesini görmez");
+    await pg.git("malzeme-aktar");
+    a.dogru(await pg.evaluate(() => !yetki.yonetici && !document.getElementById("aKlasor")), "Usta aktarım ekranına giremez");
+    await pg.git("malzeme/m1");
+    a.dogru(!(await pg.isVisible('[data-is="malzemeSil"]')), "Usta silemez");
+    await pg.evaluate(() => { eksikTablo.malzeme_kutuphanesi = 1; });
+    await pg.git("malzemekutuphanesi");
+    a.dogru(/supabase-guncelleme-18\.sql/.test(await pg.textContent("main")), "Kurulum uyarısı");
+    await pg.kapat();
+  });
+};

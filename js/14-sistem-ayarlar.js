@@ -71,7 +71,7 @@ const ISLEM_ADI = {ekle:"Ekledi", guncelle:"Değiştirdi", sil:"Sildi", geri:"Ç
 const ISLEM_RENK = {ekle:"d-yesil", guncelle:"d-mavi", sil:"d-kirmizi", geri:"d-sari", kalici:"d-kirmizi", giris:"d-gri", cikis:"d-gri", yedek:"d-koyu", yedekYukle:"d-koyu", dosya:"d-gri"};
 const TABLO_ADI = {musteriler:"Cari", is_emirleri:"İş emri", is_notlari:"İş notu", dosyalar:"Dosya", faturalar:"Fatura", hareketler:"Kasa", ayarlar:"Ayarlar",
   katalog:"Katalog", katalog_gorseller:"Katalog fotoğrafı", paylasimlar:"Müşteri bağlantısı", personel:"Personel", puantaj:"Puantaj", personel_hareket:"Personel hesabı",
-  stok_hareket:"Stok", taksitler:"Taksit", siparisler:"Malzeme siparişi", cekler:"Çek / senet", arac_kayit:"Araç", teklif_onay:"Teklif onayı", kullanicilar:"Kullanıcı", oturum:"Oturum", cop_kutusu:"Çöp kutusu", yedek:"Yedek"};
+  stok_hareket:"Stok", taksitler:"Taksit", siparisler:"Malzeme siparişi", cekler:"Çek / senet", arac_kayit:"Araç", teklif_onay:"Teklif onayı", malzeme_kutuphanesi:"Malzeme", kullanicilar:"Kullanıcı", oturum:"Oturum", cop_kutusu:"Çöp kutusu", yedek:"Yedek"};
 const AYAR_ADI = {firma:"Firma bilgileri", sistem:"Sistem ayarları", kategoriler:"Gelir / gider kategorileri", katalogKategorileri:"Katalog kategorileri",
   malzemeler:"Malzeme fiyat listesi", personelAyar:"Personel hesaplama ayarları", plakalar:"Plaka ölçüleri (kesim)", araclar:"Araçlar", hatirlatmaGecmisi:"Hatırlatma geçmişi"};
 const ALAN_ADI = {ortak:"Kasa (kimde)", hedef:"Ortak / hedef kasa", ortaklar:"Ortaklar", ad:"Ad", tip:"Tür", telefon:"Telefon", adres:"Adres", vergiNo:"Vergi no", no:"No", musteriId:"Cari", baslik:"Başlık", durum:"Durum", teslimTarihi:"Teslim tarihi",
@@ -95,6 +95,7 @@ function kayitBasligi(t, k){
     case "hareketler": return ({giris:"Giriş", cikis:"Çıkış", borc:"Borç"}[k.tur] || k.tur) + " " + para(k.tutar || 0) + [k.kategori, cariAdi(k.musteriId), k.aciklama].filter(Boolean).map(x => " · " + x).join("");
     case "ayarlar": return AYAR_ADI[k.anahtar] || k.anahtar;
     case "katalog": case "paylasimlar": return k.baslik || "";
+    case "malzeme_kutuphanesi": return [k.ad, k.uretici, k.kod].filter(Boolean).join(" · ");
     case "puantaj": { const d = PUANTAJ.find(x => x[0] === k.durum); return ad("personel", k.personelId) + " · " + tarihYaz(k.tarih) + " · " + (d ? d[1] : k.durum || "") + (k.mesai ? " · " + k.mesai + " saat mesai" : ""); }
     case "personel_hareket": return ad("personel", k.personelId) + " · " + ((PH_TUR[k.tur] || [k.tur])[0]) + " " + para(k.tutar || 0);
     case "stok_hareket": { const m = malzemeListesi().find(x => x.id === k.malzemeId); return (m ? m.ad + " · " : "") + (STOK_TUR[k.tur] || k.tur) + " " + k.miktar; }
@@ -253,7 +254,8 @@ async function copKaldir(id){
 }
 async function dosyalariKaldir(kayitlar){
   if(!cevrimici) return;
-  const yollar = kayitlar.filter(x => DOSYA_KAYIT[x.t] && x.k.yol).map(x => x.k.yol);
+  const yollar = kayitlar.filter(x => DOSYA_KAYIT[x.t] && x.k.yol).map(x => x.k.yol)
+    .concat(...kayitlar.filter(x => x.t === "malzeme_kutuphanesi").map(x => malzemeDokuYollari(x.k)));
   if(yollar.length) await sb.storage.from(BUCKET).remove(yollar).catch(() => {});
 }
 const copKisaBaslik = e => (e.baslik || "").replace(/^[^:]+: /, "");
@@ -462,7 +464,7 @@ function veritabaniEksikleri(){
   const l = [], ekle = (no, ne) => { if(!l.some(x => x[0] === no)) l.push([no, ne]); };
   const T = {is_notlari:[2, "İş notları ve dosyalar"], dosyalar:[2, "İş notları ve dosyalar"], katalog:[3, "Katalog"], katalog_gorseller:[3, "Katalog"], paylasimlar:[4, "Müşteri bağlantısı"],
     personel:[5, "Personel"], puantaj:[5, "Personel"], personel_hareket:[5, "Personel"], stok_hareket:[7, "Stok, taksit"], taksitler:[7, "Stok, taksit"], cop_kutusu:[9, "Çöp kutusu, işlem geçmişi"],
-    islem_kaydi:[9, "Çöp kutusu, işlem geçmişi"], siparisler:[10, "Takvim, kesim, sipariş, çek"], cekler:[10, "Takvim, kesim, sipariş, çek"], arac_kayit:[12, "Otomatik yedek, araç takibi"], yedekler:[12, "Otomatik yedek, araç takibi"], is_emri_fiyat:[13, "Fiyat gizleme, çakışma uyarısı, hızlı açılış"], teklif_onay:[17, "Hakediş, servis, müşteri iş sayfası"]};
+    islem_kaydi:[9, "Çöp kutusu, işlem geçmişi"], siparisler:[10, "Takvim, kesim, sipariş, çek"], cekler:[10, "Takvim, kesim, sipariş, çek"], arac_kayit:[12, "Otomatik yedek, araç takibi"], yedekler:[12, "Otomatik yedek, araç takibi"], is_emri_fiyat:[13, "Fiyat gizleme, çakışma uyarısı, hızlı açılış"], teklif_onay:[17, "Hakediş, servis, müşteri iş sayfası"], malzeme_kutuphanesi:[18, "Malzeme kütüphanesi"]};
   Object.keys(eksikTablo).forEach(t => { if(T[t]) ekle(T[t][0], T[t][1]); });
   Object.values(eksikSutun).forEach(no => ekle(no, {4:"Teklif / keşif bilgileri", 10:"Takvim, kesim, sipariş, çek", 11:"Ortaklar ve kişi kasaları", 14:"Atölye süresi, muhasebeci, bildirim", 16:"İş kolları (müteahhitlik)", 17:"Hakediş, servis, müşteri iş sayfası"}[no] || ""));
   if(!yetki.kurulu) ekle(6, "Kullanıcı yetkileri (usta / yönetici)");

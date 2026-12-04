@@ -6,7 +6,7 @@
 // Cihazda saklanır (kişiye özel, son 300 / 30 gün). Uygulama açıkken telefon / masaüstü bildirimi ve ses de verilebilir.
 const BILDIRIM_TUR = {is:["İş emirleri", "is"], para:["Para ve faturalar", "kasa"], stok:["Stok ve sipariş", "koli"], katalog:["Katalog", "katalog"], personel:["Personel", "kisi"], sistem:["Ayarlar ve kullanıcılar", "ayar"]};
 const TABLO_BILDIRIM = {is_emirleri:"is", is_notlari:"is", dosyalar:"is", hareketler:"para", faturalar:"para", taksitler:"para", cekler:"para", paylasimlar:"katalog", katalog:"katalog",
-  katalog_gorseller:"katalog", stok_hareket:"stok", siparisler:"stok", personel:"personel", puantaj:"personel", personel_hareket:"personel", arac_kayit:"stok", ayarlar:"sistem", musteriler:"para"};
+  katalog_gorseller:"katalog", stok_hareket:"stok", siparisler:"stok", personel:"personel", puantaj:"personel", personel_hareket:"personel", arac_kayit:"stok", ayarlar:"sistem", musteriler:"para", malzeme_kutuphanesi:"katalog"};
 const SESSIZ_AYAR = {hatirlatmaGecmisi:1, plakalar:1};   // bildirim üretmeyen ayar kayıtları
 const BILDIRIM_VARSAYILAN = {kategori:{is:true, para:true, stok:true, katalog:true, personel:true, sistem:true}, telefon:true, ses:false, anlik:true, sessizBas:"22:00", sessizBit:"08:00",
   gunlukOzet:true, hatirlatma:{teslim:true, randevu:true, tahsilat:true, cek:true, stok:true, arac:true, personel:true, teklif:true, sabit:true, servis:true}};

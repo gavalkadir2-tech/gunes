@@ -645,3 +645,25 @@ details.surum .sag-yazi{margin-left:auto;font-weight:600}
 .ng-imlec{stroke:var(--soluk);stroke-width:1}
 .ng-ipucu{position:absolute;top:8px;width:212px;background:var(--kart);border:1px solid var(--cizgi);border-radius:10px;padding:8px 10px;font-size:12.5px;line-height:1.45;box-shadow:0 6px 18px rgba(0,0,0,.12);pointer-events:none}
 .hk-tablo{width:100%;font-size:13.5px}.hk-tablo td,.hk-tablo th{white-space:nowrap}.hk-tablo td:first-child{white-space:normal;min-width:140px}.hk-tablo .hk-m{width:90px!important}
+/* Malzeme kütüphanesi (js/24) */
+.mk-renk{display:block;width:100%;height:100%}
+.mk-nokta{display:inline-block;width:14px;height:14px;border-radius:4px;border:1px solid var(--cizgi);vertical-align:-2px;margin-right:6px}
+.malzeme-buyuk{border-radius:12px;aspect-ratio:16/9;max-height:360px}
+.malzeme-ham{font-size:12px;white-space:pre-wrap;word-break:break-word;background:var(--hafif);border-radius:8px;padding:10px;max-height:320px;overflow:auto;margin:8px 0 0}
+.aktarim-rapor{max-height:340px;overflow:auto;display:flex;flex-direction:column;gap:6px}
+.ar-satir{display:flex;gap:8px;align-items:flex-start;font-size:13px;line-height:1.4}
+.ar-satir .etiket-rozet{flex-shrink:0;min-width:56px;text-align:center}
+.ar-satir span:last-child{word-break:break-word;min-width:0}
+.aktarim-liste{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+.aktarim-satir{display:grid;grid-template-columns:auto 52px 1fr;gap:8px 10px;align-items:center;border:1px solid var(--cizgi);border-radius:10px;padding:8px}
+.aktarim-satir.sorunlu{border-color:var(--cikis)}
+.aktarim-satir .as-sec input{width:20px;height:20px}
+.as-resim{width:52px;height:52px;border-radius:8px;overflow:hidden;background:#f0eeec;display:block}
+.as-resim img{width:100%;height:100%;object-fit:cover;display:block}
+.as-bilgi{min-width:0}.as-bilgi b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.as-bilgi small{display:block;color:var(--soluk);font-size:12px}
+.as-alan{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.as-alan .kutu{margin:0}
+@media(min-width:800px){.aktarim-satir{grid-template-columns:auto 52px 1fr 340px}.as-alan{grid-column:auto}}
+.malzeme-ad{font-size:20px;font-weight:600;margin:14px 0 6px;line-height:1.3}
+.malzeme-izgara .pk i{font-style:normal;opacity:.7}
