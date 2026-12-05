@@ -92,6 +92,30 @@ module.exports = ({test}) => {
     await pg.kapat();
   });
 
+  test("20 MB'tan büyük doku alınır; yüklemeden önce 2048 piksele küçültülür, PNG saydamlığı korunur", async (o, a) => {
+    const pg = await o.sayfa({bulut:true});
+    const r = await pg.evaluate(async () => {
+      window.__yuklenen = []; const f = sb.storage.from.bind(sb.storage);
+      sb.storage.from = b => Object.assign(f(b), {upload:async (y, dosya) => { window.__yuklenen.push({y, dosya}); return {error:null}; }});
+      // 3000×3000 gürültülü, yarı saydam PNG (sıkışmaz, 20 MB'tan büyük)
+      const c = document.createElement("canvas"); c.width = 3000; c.height = 3000; const g = c.getContext("2d"), d = g.createImageData(3000, 3000);
+      for(let i = 0; i < d.data.length; i += 65536) crypto.getRandomValues(d.data.subarray(i, i + 65536));
+      for(let i = 3; i < d.data.length; i += 4) d.data[i] = 200;
+      g.putImageData(d, 0, 0);
+      const png = await new Promise(r => c.toBlob(r, "image/png"));
+      const xmat = '<material version="6.1"><color>Buyuk_color.png</color><transform><scale>1 1 1</scale></transform></material>';
+      const s = await adekoOku([new File([xmat], "Buyuk.xmat"), new File([png], "Buyuk_color.png", {type:"image/png"})]);
+      aktarim = s; await new Promise(r => { EYLEM.aktarimBaslat(null); const i = setInterval(() => { if(aktarim.sonuc){ clearInterval(i); r(); } }, 100); });
+      const y = window.__yuklenen[0], bmp = await createImageBitmap(y.dosya, {premultiplyAlpha:"none"});
+      const k = document.createElement("canvas"); k.width = 1; k.height = 1; const kg = k.getContext("2d"); kg.drawImage(bmp, 0, 0, 1, 1, 0, 0, 1, 1);
+      return {kaynakMB:Math.round(png.size / 1048576), hata:s.rapor.filter(x => x.tur === "hata").length, eklenen:aktarim.sonuc.eklenen, yol:y.y, tur:y.dosya.type, en:bmp.width, boy:bmp.height, alfa:kg.getImageData(0, 0, 1, 1).data[3]};
+    });
+    a.dogru(r.kaynakMB > 20, "Kaynak resim 20 MB'tan büyük olmalı: " + r.kaynakMB);
+    a.esit([r.hata, r.eklenen, r.tur, r.en, r.boy], [0, 1, "image/png", 2048, 2048], "Reddedilmeden aktarılıp küçültülmeli");
+    a.dogru(/\.png$/.test(r.yol) && Math.abs(r.alfa - 200) <= 3, "PNG saydamlığı korunmalı: " + JSON.stringify(r));
+    await pg.kapat();
+  });
+
   test("ZIP içinden ADeko aktarımı ve ZIP imza denetimi", async (o, a) => {
     if(!o.kutuphane.zip) return a.dogru(true, "jszip kurulu değil, atlandı");
     const pg = await o.sayfa();

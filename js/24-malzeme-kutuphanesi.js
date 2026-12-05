@@ -15,8 +15,10 @@ const KAYNAK_ADEKO = "ADeko 22", KAYNAK_ELLE = "Elle eklendi";
 const MALZEME_KLASOR = "malzeme/";
 // Dosya türü ve boyut sınırları (aktarımda uzantı + dosya imzası birlikte denetlenir)
 const MALZEME_UZANTI = {xmat:"xml", xinfo:"xml", jpg:"jpeg", jpeg:"jpeg", png:"png", zip:"zip"};
-const MALZEME_SINIR = {resim:20 * 1048576, xml:256 * 1024, zip:500 * 1048576, dosyaSayisi:20000};
-const DOKU_EN_BUYUK = 2048;   // renk dokusu bundan büyükse küçültülür (3B görüntüleyicide performans)
+// Resimde pratik bir boyut sınırı yok (yalnız tarayıcının açabileceği kadar); büyük dokular yüklenmeden önce küçültülür.
+const MALZEME_SINIR = {resim:1024 * 1048576, xml:256 * 1024, zip:2048 * 1048576, dosyaSayisi:20000};
+const DOKU_EN_BUYUK = 2048;          // bundan büyük dokular küçültülür (3B görüntüleyicide performans)
+const DOKU_YUKLEME_SINIR = 45 * 1048576;   // Supabase ücretsiz planı dosya başına 50 MB; bunu aşan doku yine de küçültülür
 
 const malzemeKucuk = s => String(s == null ? "" : s).toLocaleLowerCase("tr");
 const malzemeKodNorm = s => malzemeKucuk(s).replace(/[\s\-_.\/]+/g, "");
@@ -164,7 +166,7 @@ function ekranMalzemeForm(id){
     '<div class="form-bolum">Doku resmi</div>' +
     '<button type="button" class="buton ikincil kucuk" style="margin-top:10px" onclick="document.getElementById(\'mDoku\').click()">' + ik("yukle") + ((v.doku || {}).renk ? 'Doku resmini değiştir' : 'Doku resmi seç') + '</button>' +
     '<input type="file" id="mDoku" accept=".jpg,.jpeg,.png,image/jpeg,image/png" style="display:none">' +
-    '<div class="alt-bilgi" id="mDokuYazi">JPG veya PNG, en çok 20 MB. ' + (cevrimici ? 'Resim özel depoya yüklenir.' : 'Bu cihaz modunda yalnız küçük önizleme ve ortalama renk saklanır.') + '</div>' +
+    '<div class="alt-bilgi" id="mDokuYazi">JPG veya PNG; büyük resimler kendiliğinden küçültülür. ' + (cevrimici ? 'Resim özel depoya yüklenir.' : 'Bu cihaz modunda yalnız küçük önizleme ve ortalama renk saklanır.') + '</div>' +
     (m && m.kaynak && m.kaynak !== KAYNAK_ELLE ? '<div class="alt-bilgi">Kaynak: ' + esc(m.kaynak) + '. Burada yaptığınız değişiklik yalnız Güneş Mobilya kütüphanesindeki kopyayı değiştirir; özgün ' + esc(m.kaynak) + ' dosyalarına dokunulmaz.</div>' : '') +
     '<div class="hata" id="hata"></div><button class="buton" data-is="malzemeKaydet" data-arg="' + esc(m ? m.id : "") + '">' + ik("tamam") + 'Kaydet</button></div>';
   return {baslik: m ? "Malzemeyi düzenle" : "Yeni malzeme", geri:true, html, sonra(){
@@ -211,7 +213,7 @@ EYLEM.malzemeKaydet = (btn, id) => {
       if(yeni){
         k.doku.kucuk = yeni.bilgi.kucuk;
         if(cevrimici){
-          const f = yeni.bilgi.en > DOKU_EN_BUYUK || yeni.bilgi.boy > DOKU_EN_BUYUK ? await gorselKucult(yeni.dosya, DOKU_EN_BUYUK) : yeni.dosya;
+          const f = await dokuHazirla(yeni.dosya, yeni.tur, yeni.bilgi);
           yuklenen = await malzemeYukle(k.id, "renk", f, yeni.tur);
           k.doku.renk = yuklenen;
         }
@@ -223,6 +225,26 @@ EYLEM.malzemeKaydet = (btn, id) => {
     if(id) geri(); else { history.replaceState(null, "", "#malzeme/" + k.id); ciz(); }
   });
 };
+// Büyük dokuyu küçültür: en uzun kenar DOKU_EN_BUYUK piksel; PNG saydamlığı (parlaklık haritası alfa kanalı) korunur.
+// Küçültülmesi gerekmeyen dosya olduğu gibi döner.
+async function dokuHazirla(blob, tur, bilgi){
+  const buyuk = bilgi.en > DOKU_EN_BUYUK || bilgi.boy > DOKU_EN_BUYUK;
+  if(!buyuk && blob.size <= DOKU_YUKLEME_SINIR) return blob;
+  let olcu = Math.min(1, DOKU_EN_BUYUK / Math.max(bilgi.en, bilgi.boy));
+  for(let deneme = 0; deneme < 4; deneme++){
+    let bmp;
+    try{ bmp = await createImageBitmap(blob, {premultiplyAlpha:"none", colorSpaceConversion:"none"}); }catch(e){ throw new Error("resim küçültülemedi (çok büyük olabilir)"); }
+    const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(bilgi.en * olcu)); c.height = Math.max(1, Math.round(bilgi.boy * olcu));
+    const g = c.getContext("2d"); g.imageSmoothingQuality = "high";
+    if(tur !== "png"){ g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); }
+    g.drawImage(bmp, 0, 0, c.width, c.height); if(bmp.close) bmp.close();
+    const yeni = await new Promise(r => c.toBlob(r, tur === "png" ? "image/png" : "image/jpeg", .9));
+    if(!yeni) throw new Error("resim küçültülemedi");
+    if(yeni.size <= DOKU_YUKLEME_SINIR) return yeni;
+    olcu *= .7;
+  }
+  throw new Error("resim küçültüldükten sonra da çok büyük");
+}
 async function malzemeYukle(id, rol, f, tur){
   const uz = (f.type || "") === "image/png" || tur === "png" ? "png" : "jpg";
   const anahtar = MALZEME_KLASOR + id + "/" + rol + "_" + yeniId() + "." + uz;
@@ -466,7 +488,7 @@ function ekranMalzemeAktar(){
     '<button class="buton ikincil" onclick="document.getElementById(\'aDosya\').click()">' + ik("yukle") + 'Dosya veya ZIP seç</button></div>' +
     '<input type="file" id="aKlasor" webkitdirectory directory multiple style="display:none">' +
     '<input type="file" id="aDosya" multiple accept=".xmat,.xinfo,.jpg,.jpeg,.png,.zip" style="display:none">' +
-    '<div class="alt-bilgi">Kabul edilen türler: .xmat, .xinfo, .jpg, .jpeg, .png, .zip (resim en çok 20 MB). Dosya içerikleri de denetlenir.</div></div>';
+    '<div class="alt-bilgi">Kabul edilen türler: .xmat, .xinfo, .jpg, .jpeg, .png, .zip (büyük resimler kendiliğinden küçültülür). Dosya içerikleri de denetlenir.</div></div>';
   if(aktarim && aktarim.sonuc) html += aktarimSonucHtml();
   else if(aktarim) html += aktarimOnizlemeHtml();
   return {baslik:"ADeko'dan aktar", geri:true, html, sonra(){
@@ -562,8 +584,7 @@ EYLEM.aktarimBaslat = btn => {
               const d = m.dosya[r]; if(!d) continue;
               if(d.bilgi.tekRenk) continue;   // 1×1 düz değerler dosya olarak yüklenmez (renk / parlaklık değerlerinde saklı)
               let f = await d.kaynak.al();
-              if(r === "renk" && (d.bilgi.en > DOKU_EN_BUYUK || d.bilgi.boy > DOKU_EN_BUYUK) && d.kaynak.tur === "jpeg")
-                f = await gorselKucult(new File([f], d.kaynak.ad, {type:"image/jpeg"}), DOKU_EN_BUYUK);
+              f = await dokuHazirla(f, d.kaynak.tur, d.bilgi);
               const y = await malzemeYukle(id, r, f, d.kaynak.tur); yuklenen.push(y); doku[r] = y;
             }
           }
