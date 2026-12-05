@@ -667,3 +667,6 @@ details.surum .sag-yazi{margin-left:auto;font-weight:600}
 @media(min-width:800px){.aktarim-satir{grid-template-columns:auto 52px 1fr 340px}.as-alan{grid-column:auto}}
 .malzeme-ad{font-size:20px;font-weight:600;margin:14px 0 6px;line-height:1.3}
 .malzeme-izgara .pk i{font-style:normal;opacity:.7}
+.malzeme-dugmeler{margin:0 0 14px}
+.malzeme-dugmeler .buton{margin-top:0}
+@media(max-width:599px){.liste-arac.malzeme-suzgec{display:grid;grid-template-columns:repeat(3,1fr)}.malzeme-suzgec label{flex-direction:column;align-items:stretch;gap:2px;min-width:0}.liste-arac.malzeme-suzgec .kutu{width:100%}}

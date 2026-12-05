@@ -76,11 +76,14 @@ function ekranMalzemeKutuphanesi(){
   const tekil = a => Array.from(new Set(l.map(m => m[a]).filter(Boolean))).sort((x, y) => x.localeCompare(y, "tr"));
   const html = '<div class="kart"><div class="alt-bilgi" style="margin:0">Güneş Mobilya\'nın kendi malzeme kataloğu · ' + l.length + ' malzeme. ' +
       'ADeko 22\'den aktarılan ve elle eklenen (AGT, Kastamonu Entegre, Yıldız Entegre, Egger …) malzemeler burada birlikte durur. ADeko\'daki özgün dosyalar değiştirilmez.</div></div>' +
-    bolum("Malzemeler", '<span class="yonetici-ozel" style="display:flex;gap:14px"><button data-git="malzeme-aktar">ADeko\'dan aktar</button><button data-git="malzeme-form/-">+ Yeni malzeme</button></span>') +
+    '<div class="buton-sira yonetici-ozel malzeme-dugmeler"><button class="buton" data-git="malzeme-aktar">' + ik("yukle") + 'ADeko\'dan aktar</button>' +
+      '<button class="buton ikincil" data-git="malzeme-form/-">' + ik("arti") + 'Yeni malzeme</button></div>' +
+    (yetki.yonetici ? '' : '<div class="alt-bilgi" style="margin:0 0 10px">ADeko\'dan aktarma ve malzeme ekleme yalnız yönetici hesabıyla yapılır.</div>') +
+    bolum("Malzemeler") +
     '<div class="ara">' + ik("ara") + '<input id="mAra" class="kutu" placeholder="Ad, marka, ürün kodu, renk ara…" value="' + esc(malzemeArama) + '" autocomplete="off"></div>' +
     '<div class="secenekler" style="margin-bottom:10px">' + ["hepsi"].concat(katlar).map(k => '<button type="button" class="secenek' + (k === f.kat ? ' secili' : '') + '" data-is="malzemeKat" data-arg="' + esc(k) + '">' +
       (k === "hepsi" ? "Tümü (" + l.length + ")" : esc(k) + " (" + sayi(k) + ")") + '</button>').join("") + '</div>' +
-    '<div class="liste-arac">' + secim("uretici", "Üretici", tekil("uretici")) + secim("kaynak", "Kaynak", tekil("kaynak")) + secim("yuzey", "Yüzey", tekil("yuzey")) + '</div>' +
+    '<div class="liste-arac malzeme-suzgec">' + secim("uretici", "Üretici", tekil("uretici")) + secim("kaynak", "Kaynak", tekil("kaynak")) + secim("yuzey", "Yüzey", tekil("yuzey")) + '</div>' +
     listeArac("malzeme", MALZEME_SIRA) + '<div id="malzemeListe">' + malzemeListesiHtml() + '</div>';
   return {baslik:"Malzeme kütüphanesi", geri:true, html, sonra(){
     const a = document.getElementById("mAra"); let z = null;
