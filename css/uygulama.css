@@ -670,3 +670,12 @@ details.surum .sag-yazi{margin-left:auto;font-weight:600}
 .malzeme-dugmeler{margin:0 0 14px}
 .malzeme-dugmeler .buton{margin-top:0}
 @media(max-width:599px){.liste-arac.malzeme-suzgec{display:grid;grid-template-columns:repeat(3,1fr)}.malzeme-suzgec label{flex-direction:column;align-items:stretch;gap:2px;min-width:0}.liste-arac.malzeme-suzgec .kutu{width:100%}}
+.eslesme-satir{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--cizgi)}
+.eslesme-satir:last-child{border-bottom:0}
+.eslesme-satir small{display:block;color:var(--soluk);font-size:12px}
+.es-katman{flex:1;min-width:0}.es-katman b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.es-ok{color:var(--soluk)}
+.es-malzeme{flex:1.4;min-width:0;display:flex;align-items:center;gap:8px}
+.es-malzeme img,.es-malzeme .mk-renk{width:36px;height:36px;border-radius:8px;flex-shrink:0;object-fit:cover}
+.es-malzeme span{min-width:0}.es-malzeme b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:560px){.es-katman b,.es-malzeme b{white-space:normal;overflow-wrap:anywhere;font-size:14px}}

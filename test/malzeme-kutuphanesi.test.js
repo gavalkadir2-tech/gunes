@@ -249,9 +249,9 @@ module.exports = arg => {
     a.dogru(/için malzeme seçin/.test(await pg.textContent(".cad-malzeme .cm-baslik")), "Dokunulan parçanın katmanı seçilir");
     await pg.click('.cad-malzeme [data-ck="Doors"]');
     a.dogru(await pg.isVisible('.cad-malzeme [data-cs="lak"]') && await pg.isVisible('.cad-malzeme [data-cs="ceviz"]'), "Kütüphane listesi");
-    await pg.fill(".cad-malzeme input", "h 3700"); await pg.waitForTimeout(50);
-    a.esit(await pg.locator(".cad-malzeme .cm-liste [data-cs]:not([data-cs=''])").count(), 1, "Panelde ürün koduyla arama");
-    await pg.fill(".cad-malzeme input", "");
+    await pg.fill(".cad-malzeme input[type=search]", "h 3700"); await pg.waitForTimeout(50);
+    a.esit(await pg.locator(".cad-malzeme .cm-liste [data-cs]:not([data-cs='']):not([data-cs='-'])").count(), 1, "Panelde ürün koduyla arama");
+    await pg.fill(".cad-malzeme input[type=search]", "");
     await pg.click('.cad-malzeme [data-cs="lak"]'); await pg.waitForTimeout(100);
     const lak = await pg.evaluate(() => { const m = document.querySelector(".cad").katmanMalzemesi("Doors"); return {renk:m.color.getHexString(), p:m.roughness, cila:m.clearcoat > 0}; });
     a.esit(lak.renk, "f4f1ea", "Lake rengi"); a.yakin(lak.p, .08, "Pürüzlülük", .001); a.dogru(lak.cila, "Parlak lakeye cila");
@@ -269,14 +269,77 @@ module.exports = arg => {
     await pg.waitForFunction(() => { const m = document.querySelector(".cad").katmanMalzemesi("Cabinets"); return m && m.map; }, null, {timeout:10000});
     a.esit(await pg.evaluate(() => document.querySelector(".cad").katmanMalzemesi("Doors").color.getHexString()), "f4f1ea", "Kayıtlı seçim yeniden uygulanır");
     // Otomatik: katmanın ilk malzemesine döner
-    await pg.click('.cad [data-m="malzeme"]'); await pg.click('.cad-malzeme [data-ck="Doors"]'); await pg.click('.cad-malzeme [data-cs=""]'); await pg.waitForTimeout(100);
-    a.esit(await pg.evaluate(() => document.querySelector(".cad").katmanMalzemesi("Doors").color.getHexString()), ilk, "Otomatik ilk malzemeye döner");
-    await pg.waitForFunction(() => document.querySelector(".cad").dataset.malzemeKayit === "tamam" && !("Doors" in veri.ayarlar.find(x => x.anahtar === "cadMalzeme:g1").deger.katmanlar), null, {timeout:5000});
+    await pg.click('.cad [data-m="malzeme"]'); await pg.click('.cad-malzeme [data-ck="Doors"]'); await pg.click('.cad-malzeme [data-cs="-"]'); await pg.waitForTimeout(100);
+    a.esit(await pg.evaluate(() => document.querySelector(".cad").katmanMalzemesi("Doors").color.getHexString()), ilk, "Çizimdeki renk: ilk malzemeye döner");
+    await pg.waitForFunction(() => document.querySelector(".cad").dataset.malzemeKayit === "tamam" && veri.ayarlar.find(x => x.anahtar === "cadMalzeme:g1").deger.katmanlar.Doors === "-", null, {timeout:5000});
     // Katalogdaki çizim kendi anahtarıyla açılır
     const arg = await pg.evaluate(async () => { await Depo.kaydet("katalog", {id:"p1", baslik:"Mutfak", kategori:"Mutfak", aciklama:"", malzeme:"", olcu:"", fiyat:0, olusma:1});
       await Depo.kaydet("katalog_gorseller", {id:"g9", projeId:"p1", ad:"Mutfak.dwg", tur:"application/acad", boyut:1, yol:"p1/x.dwg", sira:0, olusma:1});
       let x = null; const eski = cadAc; cadAc = (...a) => { x = a; if(a[1] && a[1].catch) a[1].catch(() => {}); }; try{ EYLEM.cadKatalog(null, "g9"); }finally{ cadAc = eski; } return x[4]; });
     a.esit(arg, "cadMalzeme:g9");
+    await pg.kapat();
+  });
+
+  test("Otomatik eşleştirme: seçim hatırlanır, yeni çizimde aynı adlı katmana uygulanır; ADeko adı / ürün kodu eşleşmesi; yönetim ekranı", async (o, a) => {
+    if(!o.threeKok) return a.dogru(true, "three.js kurulu değil (npm install), atlandı");
+    const pg = await o.sayfa();
+    const nm = path.dirname(o.threeKok);
+    await pg.route(/cdn\.jsdelivr\.net\/npm\/(three|three-mesh-bvh|three-gpu-pathtracer)@[\d.]+\/(.*)/, r => {
+      const m = r.request().url().match(/npm\/(three|three-mesh-bvh|three-gpu-pathtracer)@[\d.]+\/(.*)$/); r.fulfill({path:path.join(nm, m[1], m[2]), contentType:"application/javascript"}); });
+    await pg.evaluate(async () => {
+      const t = (id, ad, kod, kaynakAd, renk) => ({id, ad, uretici:"", kod, kategori:"MDF", renk, yuzey:"Mat", parlaklik:10, puruzluluk:60, olcek:{u:1, v:1}, yon:"Yok", etiketler:"", aciklama:"",
+        kaynak:kaynakAd ? "ADeko 22" : "Elle eklendi", kaynakAd, doku:{}, ek:{}, olusma:1});
+      await Depo.kaydet("malzeme_kutuphanesi", [t("lak", "Beyaz parlak lake", "L-01", "", "#f4f1ea"), t("antrasit", "Antrasit", "AGT 715", "", "#3a3a3c"),
+        t("ege", "001Beyaz Lak EgePres", "", "001Beyaz Lak EgePres", "#fafaf5")]);
+    });
+    const ac = (anahtar, katmanlar) => pg.evaluate(async ([anahtar, katmanlar]) => {
+      document.querySelectorAll(".cad").forEach(x => x.remove());
+      const m = await import(new URL("cad3b.js", document.baseURI).href);
+      m.cadGoster({ad:"Mutfak.dwg", malzeme:cadMalzemeSaglayici(anahtar), ornek(T){
+        katmanlar.forEach((ad, i) => { const g = T.grup(ad, 0x00ff00), x = i * 700, v = [[x,0,0],[x+600,0,0],[x+600,500,0],[x,500,0],[x,0,700],[x+600,0,700],[x+600,500,700],[x,500,700]];
+          [[0,2,1],[0,3,2],[4,5,6],[4,6,7],[0,1,5],[0,5,4],[1,2,6],[1,6,5],[2,3,7],[2,7,6],[3,0,4],[3,4,7]].forEach(t => T.ucgen(g, v[t[0]], v[t[1]], v[t[2]])); });
+      }});
+    }, [anahtar, katmanlar]);
+    const renk = ad => pg.evaluate(ad => document.querySelector(".cad").katmanMalzemesi(ad).color.getHexString(), ad);
+    // 1. çizim: Doors'a lake seçilir (hatırla işaretli)
+    await ac("cadMalzeme:c1", ["Doors", "Body"]); await pg.waitForSelector(".cad canvas", {timeout:20000});
+    await pg.click('.cad [data-m="malzeme"]'); await pg.click('.cad-malzeme [data-ck="Doors"]');
+    a.dogru(await pg.isChecked(".cad-malzeme .cm-hatirla input"), "Hatırla varsayılan işaretli");
+    await pg.click('.cad-malzeme [data-cs="lak"]');
+    await pg.waitForFunction(() => { const k = veri.ayarlar.find(x => x.anahtar === "malzemeEslesme"); return k && k.deger.kurallar.doors && k.deger.kurallar.doors.id === "lak"; }, null, {timeout:5000});
+    // Hatırla işaretsiz seçim kural olmaz
+    await pg.click('.cad-malzeme [data-ck="Body"]'); await pg.uncheck(".cad-malzeme .cm-hatirla input"); await pg.click('.cad-malzeme [data-cs="antrasit"]'); await pg.waitForTimeout(300);
+    a.esit(await pg.evaluate(() => Object.keys(veri.ayarlar.find(x => x.anahtar === "malzemeEslesme").deger.kurallar)), ["doors"], "İşaretsiz seçim hatırlanmaz");
+    // 2. çizim: "DOORS_2" katmanı otomatik lake alır; ADeko adlı katman ve ürün kodlu katman da eşleşir; tanınmayan katman olduğu gibi kalır
+    await ac("cadMalzeme:c2", ["DOORS_2", "001Beyaz Lak EgePres", "agt-715", "Body"]); await pg.waitForSelector(".cad canvas", {timeout:20000});
+    await pg.waitForTimeout(200);
+    a.esit([await renk("DOORS_2"), await renk("001Beyaz Lak EgePres"), await renk("agt-715")], ["f4f1ea", "fafaf5", "3a3a3c"], "Otomatik eşleşmeler uygulanmalı");
+    a.dogru(await renk("Body") !== "3a3a3c", "Hatırlanmayan seçim yeni çizime taşınmaz");
+    a.esit(await pg.getAttribute(".cad", "data-otomatik"), "3");
+    a.dogru(/3 katmana kayıtlı eşleşmelerle/.test(await pg.textContent(".cad-bilgi")), "Bilgi satırında yazar");
+    await pg.click('.cad [data-m="malzeme"]');
+    const satir = await pg.textContent('.cad-malzeme [data-ck="DOORS_2"]');
+    a.dogru(/Beyaz parlak lake/.test(satir) && /hatırlanan eşleşme/.test(satir), "Panelde eşleşme nedeni: " + satir);
+    a.dogru(/ad eşleşmesi/.test(await pg.textContent('.cad-malzeme [data-ck="001Beyaz Lak EgePres"]')) && /ürün kodu/.test(await pg.textContent('.cad-malzeme [data-ck="agt-715"]')));
+    // Otomatik eşleşmeler çizime kaydedilmez (kural değişirse çizim de değişir); "Çizimdeki renk" bu çizimde kapatır
+    await pg.click('.cad-malzeme [data-ck="DOORS_2"]'); await pg.click('.cad-malzeme [data-cs="-"]'); await pg.waitForTimeout(100);
+    a.dogru(await renk("DOORS_2") !== "f4f1ea", "Çizimdeki renk eşleşmeyi bu çizimde kapatır");
+    await pg.waitForFunction(() => { const k = veri.ayarlar.find(x => x.anahtar === "cadMalzeme:c2"); return k && k.deger.katmanlar.DOORS_2 === "-" && Object.keys(k.deger.katmanlar).length === 1; }, null, {timeout:5000});
+    await ac("cadMalzeme:c2", ["DOORS_2", "Body"]); await pg.waitForSelector(".cad canvas", {timeout:20000}); await pg.waitForTimeout(200);
+    a.dogru(await renk("DOORS_2") !== "f4f1ea", "Kapatma kalıcı");
+    // Yönetim ekranı: kural listelenir, kapatılır, silinir
+    await pg.evaluate(() => document.querySelectorAll(".cad").forEach(x => x.remove()));
+    await pg.git("malzemekutuphanesi");
+    a.dogru(/Otomatik eşleştirmeler \(1\)/.test(await pg.textContent("main")), "Kütüphanede eşleştirme düğmesi");
+    await pg.git("malzeme-eslesme");
+    const t = await pg.textContent("main");
+    a.dogru(/Doors/.test(t) && /Beyaz parlak lake/.test(t), "Kural listesi");
+    await pg.uncheck("#eAcik"); await pg.waitForTimeout(300);
+    a.esit(await pg.evaluate(() => otomatikEslesme(["Doors", "agt715"])), {}, "Kapalıyken eşleşme yok");
+    await pg.check("#eAcik"); await pg.waitForTimeout(300);
+    a.esit(await pg.evaluate(() => Object.keys(otomatikEslesme(["Doors", "agt715", "Bilinmeyen"]))), ["Doors", "agt715"]);
+    await pg.click('[data-is="eslesmeSil"]'); await pg.waitForTimeout(300);
+    a.esit(await pg.evaluate(() => Object.keys(eslesmeAyari().kurallar).length), 0, "Kural silinir");
     await pg.kapat();
   });
 };

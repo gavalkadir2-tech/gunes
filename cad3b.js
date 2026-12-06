@@ -444,6 +444,9 @@ const CSS = `
 .cad-malzeme .cm-secici[hidden]{display:none}
 .cad-malzeme .cm-baslik{padding:8px 12px 4px;font-weight:600}
 .cad-malzeme input{margin:0 10px 6px;height:34px;border:1px solid #e7e5e4;border-radius:9px;padding:0 10px;font:inherit;font-size:13px}
+.cad-malzeme .cm-hatirla{display:flex;gap:6px;align-items:center;padding:0 12px 6px;font-size:12px;color:#57534e}
+.cad-malzeme .cm-hatirla input{margin:0;height:auto;width:auto}
+.cad-bilgi .cad-oto{color:#15803d}
 .cad-malzeme .cm-liste{overflow:auto;flex:1;padding:0 6px 6px}
 .cad .cad-malzeme .cm-satir{display:flex;width:100%;align-items:center;gap:8px;height:auto;min-height:40px;padding:4px 6px;border:0;border-radius:8px;text-align:left;background:none;font-weight:400}
 .cad .cad-malzeme .cm-satir:hover{background:#f5f5f4}
@@ -610,10 +613,13 @@ export async function cadGoster(o){
 
   /* --- Malzeme kütüphanesinden malzeme atama ---
      o.malzeme: {liste:[{id, ad, uretici, kod, kategori, renk:"#rrggbb", parlaklik, puruzluluk (0–100), olcek:{u,v}, yon, kucuk}],
-                 atamalar:{katman: malzemeId}, dokuUrl:async m => ({renk, normal}), kaydet:async atamalar => …, kaydetmeNedeni}
+                 atamalar:{katman: malzemeId | "-"}, dokuUrl:async m => ({renk, normal}), kaydet:async atamalar => …, kaydetmeNedeni,
+                 otomatik?:katmanAdlari => ({katman:{id, neden}}), hatirla?:(katman, malzemeId) => …}
+     Öncelik: bu çizimde seçilen malzeme > otomatik eşleşme (hatırlanan / ad / ürün kodu) > katman adından tahmin.
+     "-": bu çizimde eşleştirme uygulanmaz, çizimdeki (tahmin edilen) malzeme kalır.
      Katmandaki tüm yüzeylere aynı malzeme uygulanır. Doku ölçeği: 1 = doku resmi 1 m × 1 m alanı kaplar.
      "Otomatik" seçilince katmanın ilk (katman adından tahmin edilen) malzemesine dönülür. Orijinal çizim dosyası değişmez. */
-  const mk = o.malzeme || null, atama = {}, dokuBellek = {}, malzemeBul = id => mk && mk.liste.find(x => x.id === id);
+  const mk = o.malzeme || null, atama = {}, otoAtama = {}, dokuBellek = {}, malzemeBul = id => mk && id && id !== "-" ? mk.liste.find(x => x.id === id) : null;
   let secKatman = null, vurgulu = null, kaydetZaman = null;
   const katmanYuzey = ad => yuzeyler.filter(y => y.userData.katman === ad);
   const yazHtml = t => String(t == null ? "" : t).replace(/[&<>"']/g, c => ({"&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"}[c]));
@@ -685,14 +691,18 @@ export async function cadGoster(o){
   };
   const renkKutusu = hex => '<i style="background:#' + Number(hex || 0).toString(16).padStart(6, "0") + '"></i>';
   const katmanlarHtml = () => Object.keys(katmanNesne).filter(ad => katmanYuzey(ad).length && katmanNesne[ad].g.visible).sort((a, b) => a.localeCompare(b, "tr")).map(ad => {
-    const mal = malzemeBul(atama[ad]);
+    const oto = atama[ad] === undefined && otoAtama[ad], mal = malzemeBul(atama[ad]) || (oto && malzemeBul(oto.id));
+    const alt = mal ? mal.ad + (mal.uretici ? " · " + mal.uretici : "") + (oto ? " · " + oto.neden : "") : atama[ad] === "-" ? "Çizimdeki renk (eşleştirme kapalı)" :
+      atama[ad] ? "Silinmiş malzeme (otomatik gösteriliyor)" : "Otomatik";
     return '<button class="cm-satir' + (ad === secKatman ? ' secili' : '') + '" data-ck="' + yazHtml(ad) + '">' + (mal && mal.kucuk ? '<img src="' + yazHtml(mal.kucuk) + '" alt="">' : renkKutusu(katmanNesne[ad].sunumRenk)) +
-      '<span><b>' + yazHtml(ad) + '</b><small>' + (mal ? yazHtml(mal.ad + (mal.uretici ? " · " + mal.uretici : "")) : atama[ad] ? "Silinmiş malzeme (otomatik gösteriliyor)" : "Otomatik") + '</small></span></button>';
+      '<span><b>' + yazHtml(ad) + '</b><small>' + yazHtml(alt) + '</small></span></button>';
   }).join("") || '<div class="cm-ipucu">Bu çizimde yüzeyi olan katman yok.</div>';
   const malzemeListeHtml = q => {
     const kel = String(q || "").toLocaleLowerCase("tr").split(/\s+/).filter(Boolean), kod = s => String(s || "").toLocaleLowerCase("tr").replace(/[\s\-_.\/]+/g, "");
     const l = mk.liste.filter(m => { const t = [m.ad, m.uretici, m.kod, m.kategori].join(" ").toLocaleLowerCase("tr"); return kel.every(w => t.indexOf(w) >= 0 || (kod(w) && kod(m.kod).indexOf(kod(w)) >= 0)); });
-    return '<button class="cm-satir' + (!atama[secKatman] ? ' secili' : '') + '" data-cs=""><i style="background:repeating-linear-gradient(45deg,#e7e5e4 0 4px,#fff 4px 8px)"></i><span><b>Otomatik</b><small>Çizimdeki katman adına göre</small></span></button>' +
+    const ozel = (cs, bas, alt, sec) => '<button class="cm-satir' + (sec ? ' secili' : '') + '" data-cs="' + cs + '"><i style="background:repeating-linear-gradient(45deg,#e7e5e4 0 4px,#fff 4px 8px)"></i><span><b>' + bas + '</b><small>' + alt + '</small></span></button>';
+    return ozel("", "Otomatik", mk.otomatik ? "Hatırlanan eşleşme, yoksa katman adına göre" : "Çizimdeki katman adına göre", atama[secKatman] === undefined) +
+      (mk.otomatik ? ozel("-", "Çizimdeki renk", "Bu çizimde eşleştirme uygulanmaz", atama[secKatman] === "-") : '') +
       l.slice(0, 300).map(m => '<button class="cm-satir' + (atama[secKatman] === m.id ? ' secili' : '') + '" data-cs="' + yazHtml(m.id) + '">' +
         (m.kucuk ? '<img src="' + yazHtml(m.kucuk) + '" alt="" loading="lazy">' : '<i style="background:' + yazHtml(m.renk) + '"></i>') +
         '<span><b>' + yazHtml(m.ad) + '</b><small>' + yazHtml([m.uretici, m.kod, m.kategori].filter(Boolean).join(" · ")) + '</small></span></button>').join("") +
@@ -705,7 +715,7 @@ export async function cadGoster(o){
     p.querySelector(".cm-katmanlar").innerHTML = katmanlarHtml();
     const s = p.querySelector(".cm-secici"); s.hidden = false;
     s.querySelector(".cm-baslik").textContent = "“" + ad + "” için malzeme seçin";
-    s.querySelector(".cm-liste").innerHTML = malzemeListeHtml(s.querySelector("input").value);
+    s.querySelector(".cm-liste").innerHTML = malzemeListeHtml(s.querySelector('input[type="search"]').value);
     const sec = p.querySelector('.cm-katmanlar .secili'); if(sec && sec.scrollIntoView) sec.scrollIntoView({block:"nearest"});
   };
   const malzemePaneliAc = () => {
@@ -716,25 +726,29 @@ export async function cadGoster(o){
     p.innerHTML = '<div class="cm-ust"><b>Malzeme ata</b><span class="cm-durum">' + yazHtml(mk.kaydet ? "" : mk.kaydetmeNedeni || "") + '</span><button data-cm="kapat" aria-label="Kapat">✕</button></div>' +
       '<div class="cm-ipucu">Modelde bir parçaya dokunun veya listeden katman seçin; malzeme o katmanın tüm parçalarına uygulanır.</div>' +
       '<div class="cm-katmanlar">' + katmanlarHtml() + '</div>' +
-      '<div class="cm-secici" hidden><div class="cm-baslik"></div><input type="search" placeholder="Ad, marka, ürün kodu ara…"><div class="cm-liste"></div></div>';
+      '<div class="cm-secici" hidden><div class="cm-baslik"></div>' +
+      (mk.hatirla ? '<label class="cm-hatirla"><input type="checkbox" checked> Seçimi hatırla: bu adlı katmana yeni çizimlerde otomatik uygula</label>' : '') +
+      '<input type="search" placeholder="Ad, marka, ürün kodu ara…"><div class="cm-liste"></div></div>';
     p.addEventListener("click", e => {
       const b = e.target.closest("button"); if(!b) return;
       e.stopPropagation();
       if(b.getAttribute("data-cm") === "kapat") return malzemePaneliKapat();
       if(b.hasAttribute("data-ck")) return katmanSec(b.getAttribute("data-ck"));
       if(b.hasAttribute("data-cs") && secKatman){
-        const id = b.getAttribute("data-cs"), mal = id ? malzemeBul(id) : null;
-        if(mal) atama[secKatman] = id; else delete atama[secKatman];
-        malzemeUygula(secKatman, mal).then(() => katmanSec(secKatman));
-        atamaKaydet();
+        const ad = secKatman, hk = p.querySelector(".cm-hatirla input");
+        malzemeSec(ad, b.getAttribute("data-cs"), !!(hk && hk.checked)).then(() => katmanSec(ad));
       }
     });
-    p.querySelector("input").addEventListener("input", e => { p.querySelector(".cm-liste").innerHTML = malzemeListeHtml(e.target.value); });
+    p.querySelector('input[type="search"]').addEventListener("input", e => { p.querySelector(".cm-liste").innerHTML = malzemeListeHtml(e.target.value); });
     alan.appendChild(p);
   };
   if(mk){
     // Kayıtlı seçimler: katman hâlâ varsa ve malzeme kütüphanede duruyorsa uygulanır
     Object.entries(mk.atamalar || {}).forEach(([ad, id]) => { atama[ad] = id; const mal = malzemeBul(id); if(mal && katmanNesne[ad]) malzemeUygula(ad, mal); });
+    // Bu çizimde seçim yapılmamış katmanlara otomatik eşleşme (hatırlanan kural, ADeko adı veya ürün kodu)
+    const n = otomatikUygula(Object.keys(katmanNesne).filter(ad => atama[ad] === undefined && katmanYuzey(ad).length));
+    if(n){ k.dataset.otomatik = n; const sp = document.createElement("span"); sp.className = "cad-oto";
+      sp.textContent = n + " katmana kayıtlı eşleşmelerle malzeme uygulandı (değiştirmek için “Malzeme”)"; bilgi.insertBefore(sp, bilgi.lastElementChild); }
     // Modelde dokunulan parçanın katmanı seçilir (sürüklemede değil)
     const isin = new THREE.Raycaster(); let bas = null;
     renderer.domElement.addEventListener("pointerdown", e => { bas = [e.clientX, e.clientY]; });
@@ -746,8 +760,25 @@ export async function cadGoster(o){
       if(v) katmanSec(v.object.userData.katman);
     });
   }
-  // Testler ve uygulama için: katmana malzeme ata (id boşsa otomatik)
-  k.malzemeAta = (ad, id) => { const mal = id ? malzemeBul(id) : null; if(mal) atama[ad] = id; else delete atama[ad]; const p = malzemeUygula(ad, mal); if(mk) atamaKaydet(); return p; };
+  // Katmanlara otomatik eşleşme uygular; uygulanan katman sayısını döndürür
+  function otomatikUygula(adlar){
+    if(!mk || !mk.otomatik || !adlar.length) return 0;
+    let r = {}; try{ r = mk.otomatik(adlar) || {}; }catch(e){ r = {}; }
+    let n = 0;
+    adlar.forEach(ad => { const x = r[ad], mal = x && malzemeBul(x.id);
+      if(mal && katmanNesne[ad]){ otoAtama[ad] = {id:x.id, neden:x.neden || "Otomatik eşleşme"}; malzemeUygula(ad, mal); n++; } else delete otoAtama[ad]; });
+    return n;
+  }
+  // Katmana seçim: id = malzeme, "" = otomatik, "-" = çizimdeki renk. hatirla: kural olarak sakla (yeni çizimlerde uygulanır)
+  async function malzemeSec(ad, id, hatirla){
+    const mal = malzemeBul(id);
+    if(mal){ atama[ad] = id; delete otoAtama[ad]; await malzemeUygula(ad, mal); if(hatirla && mk.hatirla){ try{ await mk.hatirla(ad, id); }catch(e){} } }
+    else if(id === "-"){ atama[ad] = "-"; delete otoAtama[ad]; await malzemeUygula(ad, null); }
+    else { delete atama[ad]; if(!otomatikUygula([ad])) await malzemeUygula(ad, null); }
+    atamaKaydet();
+  }
+  // Testler ve uygulama için: katmana malzeme ata (id: malzeme, "" otomatik, "-" çizimdeki renk)
+  k.malzemeAta = (ad, id, hatirla) => mk ? malzemeSec(ad, id || "", hatirla) : Promise.resolve();
   k.katmanMalzemesi = ad => { const y = katmanYuzey(ad)[0]; return y ? y.userData.gercek : null; };
 
   const blobIsle = async (blob, ne, b, ek) => {

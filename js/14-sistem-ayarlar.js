@@ -72,7 +72,7 @@ const ISLEM_RENK = {ekle:"d-yesil", guncelle:"d-mavi", sil:"d-kirmizi", geri:"d-
 const TABLO_ADI = {musteriler:"Cari", is_emirleri:"İş emri", is_notlari:"İş notu", dosyalar:"Dosya", faturalar:"Fatura", hareketler:"Kasa", ayarlar:"Ayarlar",
   katalog:"Katalog", katalog_gorseller:"Katalog fotoğrafı", paylasimlar:"Müşteri bağlantısı", personel:"Personel", puantaj:"Puantaj", personel_hareket:"Personel hesabı",
   stok_hareket:"Stok", taksitler:"Taksit", siparisler:"Malzeme siparişi", cekler:"Çek / senet", arac_kayit:"Araç", teklif_onay:"Teklif onayı", malzeme_kutuphanesi:"Malzeme", kullanicilar:"Kullanıcı", oturum:"Oturum", cop_kutusu:"Çöp kutusu", yedek:"Yedek"};
-const AYAR_ADI = {firma:"Firma bilgileri", sistem:"Sistem ayarları", kategoriler:"Gelir / gider kategorileri", katalogKategorileri:"Katalog kategorileri",
+const AYAR_ADI = {malzemeEslesme:"Malzeme eşleştirmeleri", firma:"Firma bilgileri", sistem:"Sistem ayarları", kategoriler:"Gelir / gider kategorileri", katalogKategorileri:"Katalog kategorileri",
   malzemeler:"Malzeme fiyat listesi", personelAyar:"Personel hesaplama ayarları", plakalar:"Plaka ölçüleri (kesim)", araclar:"Araçlar", hatirlatmaGecmisi:"Hatırlatma geçmişi"};
 const ALAN_ADI = {ortak:"Kasa (kimde)", hedef:"Ortak / hedef kasa", ortaklar:"Ortaklar", ad:"Ad", tip:"Tür", telefon:"Telefon", adres:"Adres", vergiNo:"Vergi no", no:"No", musteriId:"Cari", baslik:"Başlık", durum:"Durum", teslimTarihi:"Teslim tarihi",
   tutar:"Tutar", aciklama:"Açıklama", oncelik:"Öncelik", sorumlu:"Sorumlu", kalemler:"Kalemler", asamalar:"Aşamalar", teklif:"Teklif", kesif:"Ölçü / keşif", metin:"Not",

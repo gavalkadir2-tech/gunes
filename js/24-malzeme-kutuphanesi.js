@@ -79,7 +79,8 @@ function ekranMalzemeKutuphanesi(){
   const html = '<div class="kart"><div class="alt-bilgi" style="margin:0">Güneş Mobilya\'nın kendi malzeme kataloğu · ' + l.length + ' malzeme. ' +
       'ADeko 22\'den aktarılan ve elle eklenen (AGT, Kastamonu Entegre, Yıldız Entegre, Egger …) malzemeler burada birlikte durur. ADeko\'daki özgün dosyalar değiştirilmez.</div></div>' +
     '<div class="buton-sira yonetici-ozel malzeme-dugmeler"><button class="buton" data-git="malzeme-aktar">' + ik("yukle") + 'ADeko\'dan aktar</button>' +
-      '<button class="buton ikincil" data-git="malzeme-form/-">' + ik("arti") + 'Yeni malzeme</button></div>' +
+      '<button class="buton ikincil" data-git="malzeme-form/-">' + ik("arti") + 'Yeni malzeme</button>' +
+      '<button class="buton ikincil" data-git="malzeme-eslesme">' + ik("kup") + 'Otomatik eşleştirmeler (' + Object.keys(eslesmeAyari().kurallar).length + ')</button></div>' +
     (yetki.yonetici ? '' : '<div class="alt-bilgi" style="margin:0 0 10px">ADeko\'dan aktarma ve malzeme ekleme yalnız yönetici hesabıyla yapılır.</div>') +
     bolum("Malzemeler") +
     '<div class="ara">' + ik("ara") + '<input id="mAra" class="kutu" placeholder="Ad, marka, ürün kodu, renk ara…" value="' + esc(malzemeArama) + '" autocomplete="off"></div>' +
@@ -257,6 +258,47 @@ async function malzemeYukle(id, rol, f, tur){
 // cad3b.js'e kütüphaneyi verir. Seçimler çizim başına "ayarlar" tablosunda "cadMalzeme:<dosya id>" anahtarıyla saklanır
 // ({katmanlar:{katman adı: malzeme id}}). Orijinal DWG / ADeko dosyası değişmez. anahtar boşsa (bilgisayardan açılan dosya) kaydedilmez.
 const CAD_MALZEME = "cadMalzeme:";
+
+/* --- Otomatik eşleştirme (aşama 4) ---
+   "ayarlar" tablosunda "malzemeEslesme" anahtarı: {acik, kurallar:{normalAd:{katman, id, zaman}}}
+   Bir çizimde katmana malzeme seçilince (“hatırla” işaretliyse) kural olur; aynı adlı katman yeni çizimlerde otomatik alır.
+   Kural yoksa katman adı bir malzemenin ADeko adı, kendi adı veya ürün koduyla aynıysa o malzeme önerilir. */
+const ESLESME_ANAHTAR = "malzemeEslesme";
+// Katman adı karşılaştırması: büyük / küçük harf, boşluk, tire, alt çizgi fark etmez ("Doors", "DOORS", "doors_")
+const katmanNorm = s => malzemeKucuk(s).replace(/[^0-9a-zçğıöşü]+/g, "");
+const sonSayisiz = s => s.replace(/\d+$/, "");   // "doors2" → "doors"
+function eslesmeAyari(){
+  const k = veri.ayarlar.find(x => x.anahtar === ESLESME_ANAHTAR), d = k && k.deger && typeof k.deger === "object" ? k.deger : {};
+  return {acik:d.acik !== false, kurallar:d.kurallar && typeof d.kurallar === "object" ? d.kurallar : {}};
+}
+async function eslesmeKaydet(a){ await Depo.kaydet("ayarlar", {anahtar:ESLESME_ANAHTAR, deger:{acik:a.acik, kurallar:a.kurallar}}); }
+// Katman adlarına malzeme bulur: {katman:{id, neden}}
+function otomatikEslesme(adlar){
+  const a = eslesmeAyari(), r = {};
+  if(!a.acik) return r;
+  const varMi = id => !!bul("malzeme_kutuphanesi", id);
+  const adla = {}, kodla = {};
+  veri.malzeme_kutuphanesi.forEach(m => {
+    [m.kaynakAd, m.ad].forEach(x => { const n = katmanNorm(x); if(n.length >= 3 && !adla[n]) adla[n] = m.id; });
+    const kn = katmanNorm(m.kod); if(kn.length >= 3 && !kodla[kn]) kodla[kn] = m.id;
+  });
+  adlar.forEach(ad => {
+    const n = katmanNorm(ad), ns = sonSayisiz(n); if(!n) return;
+    const kural = a.kurallar[n] || (ns && a.kurallar[ns]);
+    if(kural && varMi(kural.id)) r[ad] = {id:kural.id, neden:"hatırlanan eşleşme"};
+    else if(adla[n]) r[ad] = {id:adla[n], neden:"ad eşleşmesi"};
+    else if(kodla[n]) r[ad] = {id:kodla[n], neden:"ürün kodu eşleşmesi"};
+  });
+  return r;
+}
+async function eslesmeHatirla(katman, id){
+  if(!yetki.yonetici || yetki.salt) return;
+  const n = katmanNorm(katman); if(!n || !bul("malzeme_kutuphanesi", id)) return;
+  const a = eslesmeAyari();
+  if(a.kurallar[n] && a.kurallar[n].id === id) return;
+  a.kurallar = Object.assign({}, a.kurallar, {[n]:{katman:String(katman).slice(0, 120), id, zaman:Date.now()}});
+  await eslesmeKaydet(a);
+}
 function cadMalzemeSaglayici(anahtar){
   if(eksikTablo.malzeme_kutuphanesi) return null;
   const kayit = anahtar ? veri.ayarlar.find(x => x.anahtar === anahtar) : null;
@@ -276,10 +318,46 @@ function cadMalzemeSaglayici(anahtar){
       yollar.forEach(k => { const u = urlOnbellek[d[k]]; if(u) r[k] = u.url; });
       return r;
     },
+    otomatik: otomatikEslesme,
+    hatirla: yetki.yonetici && !yetki.salt ? eslesmeHatirla : null,
     kaydet: anahtar && yetki.yonetici && !yetki.salt ? async katmanlar => { await Depo.kaydet("ayarlar", {anahtar, deger:{katmanlar, zaman:Date.now()}}); } : null,
     kaydetmeNedeni: !anahtar ? "Bilgisayardan açılan dosyada seçimler kaydedilmez" : !yetki.yonetici || yetki.salt ? "Seçimleri yalnız yönetici kaydedebilir" : ""
   };
 }
+
+// Otomatik eşleştirmeler ekranı: hatırlanan kurallar (katman adı → malzeme), açma / kapama, silme
+function ekranMalzemeEslesme(){
+  if(eksikTablo.malzeme_kutuphanesi) return malzemeEksikUyari("Otomatik eşleştirmeler");
+  if(!yetki.yonetici) return {baslik:"Otomatik eşleştirmeler", geri:true, html:'<div class="uyari">Eşleştirmeleri yalnız yönetici yönetebilir.</div>'};
+  const a = eslesmeAyari(), l = Object.entries(a.kurallar).sort((x, y) => String(x[1].katman).localeCompare(String(y[1].katman), "tr"));
+  const html = '<div class="kart">' + kartBaslik("Otomatik eşleştirme") +
+      '<div class="alt-bilgi" style="margin:0 0 10px">3B çizimde bir katmana malzeme seçtiğinizde (“Seçimi hatırla” işaretliyse) burada kural olur. ' +
+      'Aynı adlı katman başka bir çizimde açılınca malzeme kendiliğinden uygulanır. Kural yoksa katman adı bir malzemenin ADeko adı, kendi adı veya ürün koduyla aynıysa o malzeme kullanılır. ' +
+      'Çizimde elle yaptığınız seçim her zaman önceliklidir.</div>' +
+      '<label class="satir-sec" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="eAcik"' + (a.acik ? ' checked' : '') + '> Otomatik eşleştirme açık</label></div>' +
+    bolum("Hatırlanan eşleşmeler (" + l.length + ")", l.length ? '<button data-is="eslesmeTemizle">Tümünü sil</button>' : '') +
+    '<div class="kart">' + (l.length ? l.map(([n, x]) => {
+      const m = bul("malzeme_kutuphanesi", x.id);
+      return '<div class="eslesme-satir"><span class="es-katman"><b>' + esc(x.katman || n) + '</b><small>katmanı</small></span><span class="es-ok">→</span>' +
+        '<span class="es-malzeme">' + (m ? malzemeKapak(m) : '') + '<span><b>' + esc(m ? m.ad : "Silinmiş malzeme") + '</b><small>' + esc(m ? [m.uretici, m.kod].filter(Boolean).join(" · ") : "Bu kural uygulanmaz") + '</small></span></span>' +
+        '<button class="ikon-buton" data-is="eslesmeSil" data-arg="' + esc(n) + '" aria-label="Sil">' + ik("sil") + '</button></div>';
+    }).join("") : bos("kup", "Henüz hatırlanan eşleşme yok. 3B çizimde “Malzeme” düğmesiyle bir katmana malzeme seçin.")) + '</div>';
+  return {baslik:"Otomatik eşleştirmeler", geri:true, html, sonra(){
+    document.getElementById("eAcik").addEventListener("change", e => { const x = eslesmeAyari(); x.acik = e.target.checked; islem(null, async () => { await eslesmeKaydet(x); bildir(x.acik ? "Otomatik eşleştirme açıldı" : "Otomatik eşleştirme kapatıldı"); }); });
+  }};
+}
+EYLEM.eslesmeSil = (el, n) => {
+  if(!yetki.yonetici) return;
+  const a = eslesmeAyari(); if(!a.kurallar[n]) return;
+  const k = Object.assign({}, a.kurallar); delete k[n]; a.kurallar = k;
+  islem(el, async () => { await eslesmeKaydet(a); bildir("Eşleşme silindi"); yerindeCiz(); });
+};
+EYLEM.eslesmeTemizle = () => {
+  if(!yetki.yonetici) return;
+  onayla("Tüm eşleşmeler silinsin mi?", "Çizimlerde daha önce elle seçtiğiniz malzemeler etkilenmez; yalnız yeni çizimlere otomatik uygulama durur.", "Sil", () => islem(null, async () => {
+    const a = eslesmeAyari(); a.kurallar = {}; await eslesmeKaydet(a); bildir("Eşleşmeler silindi"); yerindeCiz();
+  }));
+};
 
 /* ================= DOSYA DENETİMİ VE RESİM OKUMA ================= */
 const dosyaUzanti = ad => { const m = /\.([a-z0-9]+)$/i.exec(ad || ""); return m ? m[1].toLowerCase() : ""; };
