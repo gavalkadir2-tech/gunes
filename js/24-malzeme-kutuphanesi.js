@@ -320,7 +320,8 @@ function cadMalzemeSaglayici(anahtar){
     },
     otomatik: otomatikEslesme,
     hatirla: yetki.yonetici && !yetki.salt ? eslesmeHatirla : null,
-    kaydet: anahtar && yetki.yonetici && !yetki.salt ? async katmanlar => { await Depo.kaydet("ayarlar", {anahtar, deger:{katmanlar, zaman:Date.now()}}); } : null,
+    // Aynı kayıtta proje durumu da durur (cadProjeSaglayici): yalnız katmanlar alanı değişir
+    kaydet: anahtar && yetki.yonetici && !yetki.salt ? async katmanlar => { await Depo.kaydet("ayarlar", {anahtar, deger:Object.assign({}, cadKayitDegeri(anahtar), {katmanlar, zaman:Date.now()})}); } : null,
     kaydetmeNedeni: !anahtar ? "Bilgisayardan açılan dosyada seçimler kaydedilmez" : !yetki.yonetici || yetki.salt ? "Seçimleri yalnız yönetici kaydedebilir" : ""
   };
 }

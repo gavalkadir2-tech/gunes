@@ -33,6 +33,18 @@ const CAD_SINIR = {dosyaSayisi:5000, toplam:2048 * 1048576};
 const cadTuru = ad => ({dwg:"application/acad", dxf:"image/vnd.dxf", stl:"model/stl", fbx:"application/octet-stream", obj:"model/obj", glb:"model/gltf-binary", gltf:"model/gltf+json", zip:"application/zip"})[(String(ad).match(/\.(\w+)$/) || [])[1] && String(ad).match(/\.(\w+)$/)[1].toLowerCase()] || "";
 const tabanAd = ad => String(ad).replace(/\\/g, "/").split("/").pop();
 const cadMi = g => CAD_UZANTI.test(g.ad || "") || /^(application\/acad|model\/stl)$/.test(g.tur || "");
+// Katalog sayfasında çizim satırı: dosya boyutu · ölçüler · eşleşen malzeme sayısı · son kayıt
+function cadProjeOzet(id, boyut){
+  const d = cadKayitDegeri(typeof CAD_MALZEME === "string" ? CAD_MALZEME + id : ""), u = d.durum, l = [boyut];
+  if(u && u.olculer) l.push(u.olculer.en + " × " + u.olculer.derinlik + " × " + u.olculer.yukseklik + (u.olculer.birim ? " " + u.olculer.birim : ""));
+  // Kayıtlı durumdaki eşleşmeler (otomatik dahil) + sonradan elle yapılan seçimler (anında kaydedilir)
+  const es = {}; Object.entries(u && u.malzemeler || {}).forEach(([k, m]) => { if(m && m.id && m.id !== "-") es[k] = m.id; });
+  Object.entries(d.katmanlar || {}).forEach(([k, v]) => { if(!v || v === "-") delete es[k]; else es[k] = v; });
+  const n = Object.keys(es).length;
+  if(n) l.push(n + " malzeme eşleşmesi");
+  if(d.projeZaman && !(u && u.otomatik)) l.push("kaydedildi " + tarihYaz(tarihStr(new Date(d.projeZaman)), true) + (d.projeKaydeden ? " · " + d.projeKaydeden : ""));
+  return l.join(" · ");
+}
 const projeMedya = id => projeGorselleri(id).filter(g => !cadMi(g));
 const projeCizimleri = id => projeGorselleri(id).filter(cadMi);
 const projeKapak = id => { const l = projeMedya(id); return l.find(g => !videoMu(g)) || l[0] || null; };
@@ -116,10 +128,10 @@ function ekranProje(id){
         (x === projeKapak(id) ? '<span class="kapak-rozet">Kapak</span>' : '') + '<button class="menu-dugme yonetici-ozel" data-is="gorselMenu" data-arg="' + x.id + '" aria-label="Fotoğraf işlemleri">⋯</button></div>').join("") + '</div>' +
       '<div class="alt-bilgi">⋯ ile kapak yapabilir, sırasını değiştirebilir, döndürebilir, başka projeye taşıyabilir veya silebilirsiniz.</div>' : bos("kamera", "Henüz fotoğraf yok.")) + '</div>' +
     (cz.length ? '<div class="kart"><div class="kart-baslik"><span>3B çizimler (' + cz.length + ')</span></div>' + cz.map(x =>
-      '<div class="satir"><span class="rozet r-borc">' + ik("kup") + '</span><span class="orta"><div class="s1">' + esc(x.ad) + '</div><div class="s2">' + mbYaz(x.boyut) + '</div></span>' +
+      '<div class="satir"><span class="rozet r-borc">' + ik("kup") + '</span><span class="orta"><div class="s1">' + esc(x.ad) + '</div><div class="s2" style="white-space:normal">' + esc(cadProjeOzet(x.id, mbYaz(x.boyut))) + '</div></span>' +
       '<button class="buton kucuk" style="margin:0" data-is="cadKatalog" data-arg="' + x.id + '">' + ik("kup") + '3B görüntüle</button>' +
       '<button class="ikon-buton yonetici-ozel" style="margin-left:6px" data-is="gorselMenu" data-arg="' + x.id + '" aria-label="Çizim işlemleri">⋯</button></div>').join("") +
-      '<div class="alt-bilgi">IntelliCAD çizimi (DWG) veya STL. Katılar görünmezse çizimi “AutoCAD 2010 Çizimi” olarak kaydedin.</div></div>' : '') +
+      '<div class="alt-bilgi">DWG, DXF, STL, FBX, OBJ, GLB / GLTF. Ölçüler, malzeme eşleşmeleri ve görünüm çizimle birlikte saklanır (3B görüntüleyici → Proje). Katılar görünmezse çizimi “AutoCAD 2010 Çizimi” olarak kaydedin.</div></div>' : '') +
     '</div><div>' +
     '<div class="kart"><span class="etiket-rozet d-sari">' + esc(p.kategori || "Kategorisiz") + '</span>' +
       '<div style="font-size:19px;font-weight:600;margin:8px 0 6px">' + esc(p.baslik) + '</div>' +
@@ -478,14 +490,69 @@ async function cadPaketle(liste, sorunlu){
   }
   return sonuc;
 }
-async function cadAc(ad, veri, kaydet, kaydetYazi, malzemeAnahtar, dosyalar){
+/* --- 3B proje kaydı ---
+   Her kayıtlı 3B dosya (katalog çizimi / iş emri dosyası) için ayarlar tablosunda "cadMalzeme:<dosya id>" kaydı:
+   {katmanlar:{katman: malzemeId | "-"}, durum:{kamera, katmanlar, sunum, tel, birim, eksen, olculer, malzemeler, ozet}, projeZaman, projeKaydeden}.
+   Orijinal dosya depoda olduğu gibi durur; hiçbir zaman değiştirilmez. Yeni tablo gerekmez. */
+const cadKayitDegeri = anahtar => { const k = anahtar ? veri.ayarlar.find(x => x.anahtar === anahtar) : null; return k && k.deger && typeof k.deger === "object" ? k.deger : {}; };
+function cadProjeSaglayici(anahtar, dosya){
+  const d = cadKayitDegeri(anahtar), yazabilir = !!anahtar && yetki.yonetici && !yetki.salt;
+  return {
+    durum:d.durum || null, zaman:d.projeZaman || 0, kaydeden:d.projeKaydeden || "",
+    kaydet: yazabilir ? async durum => {
+      const r = {projeZaman:Date.now(), projeKaydeden:kullaniciAdi()};
+      await Depo.kaydet("ayarlar", {anahtar, deger:Object.assign({}, cadKayitDegeri(anahtar), {durum}, r)});
+      return {zaman:r.projeZaman, kaydeden:r.projeKaydeden};
+    } : null,
+    kaydetmeNedeni: !anahtar ? "Bilgisayardan açılan dosya kaydedilmez; önce katalog projesine veya iş emrine yükleyin" : "Projeyi yalnız yönetici kaydedebilir",
+    paket: dosya && dosya.yol && cevrimici ? opt => projePaketiIndir(dosya, opt) : null
+  };
+}
+// Proje paketi (.zip): orijinal dosya (bayt bayt aynı), proje.json, önizleme, kütüphane dokuları.
+// ADeko'dan aktarılan dokular lisanslı olduğundan pakete konmaz; yalnız adları ve kaynakları yazılır.
+async function projePaketiIndir(dosya, {durum, ekran, rapor}){
+  await jszipYukle();
+  const z = new JSZip(), notlar = [], dokular = [];
+  z.file("orijinal/" + dosya.ad, await depoDosyasi(dosya.yol));
+  if(ekran) z.file("onizleme.jpg", ekran);
+  if(rapor) z.file("aktarim-raporu.txt", rapor);
+  const idler = [...new Set(Object.values(durum.malzemeler || {}).map(m => m.id).filter(id => id && id !== "-"))];
+  const malzemeler = [];
+  for(const id of idler){
+    const m = typeof bul === "function" && bul("malzeme_kutuphanesi", id); if(!m) continue;
+    const kayit = {id:m.id, ad:m.ad, uretici:m.uretici, seri:m.seri, kod:m.kod, kategori:m.kategori, renk:m.renk, yuzey:m.yuzey, parlaklik:m.parlaklik, puruzluluk:m.puruzluluk,
+      olcek:m.olcek, yon:m.yon, kaynak:m.kaynak, kaynakAd:m.kaynakAd, dokular:{}};
+    const dk = m.doku || {}, yollar = ["renk", "normal"].filter(k => typeof dk[k] === "string" && dk[k].indexOf(MALZEME_KLASOR) === 0);
+    if(yollar.length && m.kaynak === KAYNAK_ADEKO){ yollar.forEach(k => { kayit.dokular[k] = {dosya:tabanAd(dk[k]), pakette:false, neden:"ADeko lisanslı doku, pakete konmadı"}; }); notlar.push(m.ad + ": ADeko dokuları lisans gereği pakete konmadı"); }
+    else for(const k of yollar){
+      try{
+        await urlleriGetir([{yol:dk[k]}]); const u = urlOnbellek[dk[k]]; if(!u) throw new Error("bağlantı yok");
+        const r = await fetch(u.url); if(!r.ok) throw new Error("indirilemedi");
+        const ad = "dokular/" + guvenliDosyaAdi(m.id + "_" + k + "_" + tabanAd(dk[k])); z.file(ad, await r.blob());
+        kayit.dokular[k] = {dosya:ad, pakette:true}; dokular.push(ad);
+      }catch(e){ kayit.dokular[k] = {dosya:tabanAd(dk[k]), pakette:false, neden:"İndirilemedi: " + (e && e.message || e)}; notlar.push(m.ad + " " + k + " dokusu indirilemedi"); }
+    }
+    malzemeler.push(kayit);
+  }
+  z.file("proje.json", JSON.stringify({bicim:"gunes-mobilya-3b-proje", surum:1, olusturma:new Date().toISOString(), uygulama:UYGULAMA_SURUM, olusturan:kullaniciAdi(),
+    dosya:{ad:dosya.ad, boyut:dosya.boyut || 0, tur:dosya.tur || "", yer:dosya.yer || "", baslik:dosya.baslik || "", not:"orijinal/ klasöründeki dosya değiştirilmeden eklenmiştir"},
+    olculer:durum.olculer, malzemeEslesmeleri:durum.malzemeler, malzemeler, gorunum:{kamera:durum.kamera, katmanlar:durum.katmanlar, sunum:durum.sunum, tel:durum.tel, birim:durum.birim, eksen:durum.eksen},
+    ozet:durum.ozet, dokular, notlar}, null, 2));
+  const blob = await z.generateAsync({type:"blob", compression:"DEFLATE"});
+  dosyaIndir(blob, dosya.ad.replace(/(\.model)?\.\w+$/i, "") + "-proje.zip");
+  return {notlar};
+}
+async function cadAc(ad, veri, kaydet, kaydetYazi, malzemeAnahtar, dosyalar, dosya){
   // Kayıtlı model paketi: ZIP açılır, model ve dokuları birlikte görüntüleyiciye verilir
   if(!dosyalar && /\.zip$/i.test(ad)) dosyalar = Promise.resolve(veri).then(async b => { const red = []; return {dosyalar:await cadZipAc(new Blob([b]), red), red}; });
   let m;
   try{ m = await import(new URL("cad3b.js", document.baseURI).href); }catch(e){ return uyar("3B görüntüleyici yüklenemedi", "İnternet bağlantınızı kontrol edin. (" + (e && e.message || e) + ")"); }
   // Malzeme kütüphanesi (güncelleme 18) kuruluysa "Malzeme" düğmesiyle katmanlara kütüphaneden malzeme atanır
   const malzeme = typeof cadMalzemeSaglayici === "function" ? cadMalzemeSaglayici(malzemeAnahtar) : null;
-  m.cadGoster(Object.assign({ad, veri, kaydet, kaydetYazi}, dosyalar ? {dosyalar} : {}, malzeme ? {malzeme} : {}));
+  // Kayıtlı dosyada proje durumu (görünüm, birim / eksen seçimi, ölçüler) saklanır ve açılışta geri gelir
+  const proje = malzemeAnahtar ? cadProjeSaglayici(malzemeAnahtar, dosya) : null, d = proje && proje.durum;
+  m.cadGoster(Object.assign({ad, veri, kaydet, kaydetYazi}, dosyalar ? {dosyalar} : {}, malzeme ? {malzeme} : {}, proje ? {proje} : {},
+    d && d.birim ? {birim:d.birim} : {}, d && d.eksen ? {eksen:d.eksen} : {}));
 }
 async function depoDosyasi(yol_){
   await urlleriGetir([{yol:yol_}]);
@@ -508,11 +575,12 @@ EYLEM.cadKatalog = (el, gid) => {
   const g = bul("katalog_gorseller", gid); if(!g) return;
   cadAc(g.ad, depoDosyasi(g.yol), yetki.yonetici && cevrimici ? async blob => {
     if(await gorselleriYukle(g.projeId, [gorselDosyasi(blob, g.ad)])) bildir("Görüntü projeye eklendi");
-  } : null, "Projeye fotoğraf olarak ekle", CAD_MALZEME + gid);
+  } : null, "Projeye fotoğraf olarak ekle", CAD_MALZEME + gid, null, {ad:g.ad, yol:g.yol, boyut:g.boyut, tur:g.tur, yer:"katalog", baslik:(bul("katalog", g.projeId) || {}).baslik || ""});
 };
 EYLEM.cadIs = (el, arg) => {
   const [ieId, id] = arg.split("|"), d = bul("dosyalar", id); if(!d) return;
-  cadAc(d.ad, depoDosyasi(d.yol), cevrimici ? blob => dosyaSecildi({files:[gorselDosyasi(blob, d.ad)], value:""}, ieId) : null, "İş emrine fotoğraf olarak ekle", CAD_MALZEME + id);
+  cadAc(d.ad, depoDosyasi(d.yol), cevrimici ? blob => dosyaSecildi({files:[gorselDosyasi(blob, d.ad)], value:""}, ieId) : null, "İş emrine fotoğraf olarak ekle", CAD_MALZEME + id, null,
+    {ad:d.ad, yol:d.yol, boyut:d.boyut, tur:d.tur, yer:"iş emri", baslik:(bul("is_emirleri", ieId) || {}).baslik || ""});
 };
 
 /* --- Sunum modu --- */
