@@ -536,7 +536,7 @@ async function projePaketiIndir(dosya, {durum, ekran, rapor}){
   }
   z.file("proje.json", JSON.stringify({bicim:"gunes-mobilya-3b-proje", surum:1, olusturma:new Date().toISOString(), uygulama:UYGULAMA_SURUM, olusturan:kullaniciAdi(),
     dosya:{ad:dosya.ad, boyut:dosya.boyut || 0, tur:dosya.tur || "", yer:dosya.yer || "", baslik:dosya.baslik || "", not:"orijinal/ klasöründeki dosya değiştirilmeden eklenmiştir"},
-    olculer:durum.olculer, malzemeEslesmeleri:durum.malzemeler, malzemeler, gorunum:{kamera:durum.kamera, katmanlar:durum.katmanlar, sunum:durum.sunum, tel:durum.tel, birim:durum.birim, eksen:durum.eksen},
+    olculer:durum.olculer, malzemeEslesmeleri:durum.malzemeler, malzemeler, gorunum:{kamera:durum.kamera, kameraGorunumleri:durum.gorunumler || [], katmanlar:durum.katmanlar, sunum:durum.sunum, tel:durum.tel, birim:durum.birim, eksen:durum.eksen},
     ozet:durum.ozet, dokular, notlar}, null, 2));
   const blob = await z.generateAsync({type:"blob", compression:"DEFLATE"});
   dosyaIndir(blob, dosya.ad.replace(/(\.model)?\.\w+$/i, "") + "-proje.zip");
@@ -552,7 +552,12 @@ async function cadAc(ad, veri, kaydet, kaydetYazi, malzemeAnahtar, dosyalar, dos
   // Kayıtlı dosyada proje durumu (görünüm, birim / eksen seçimi, ölçüler) saklanır ve açılışta geri gelir
   const proje = malzemeAnahtar ? cadProjeSaglayici(malzemeAnahtar, dosya) : null, d = proje && proje.durum;
   m.cadGoster(Object.assign({ad, veri, kaydet, kaydetYazi}, dosyalar ? {dosyalar} : {}, malzeme ? {malzeme} : {}, proje ? {proje} : {},
-    d && d.birim ? {birim:d.birim} : {}, d && d.eksen ? {eksen:d.eksen} : {}));
+    d && d.birim ? {birim:d.birim} : {}, d && d.eksen ? {eksen:d.eksen} : {}, {sunum:cadSunumBilgisi(dosya)}));
+}
+// Render imzası ve 3B sunum modu için firma bilgisi (Ayarlar → Firma)
+function cadSunumBilgisi(dosya){
+  const f = typeof firma === "function" ? firma() : {};
+  return {firma:f.ad || "Güneş Mobilya", telefon:f.telefon || "", web:f.web || "", logo:"logo.png", baslik:(dosya && dosya.baslik) || ""};
 }
 async function depoDosyasi(yol_){
   await urlleriGetir([{yol:yol_}]);
@@ -571,15 +576,17 @@ EYLEM.cadYerel = () => {
   };
   i.click();
 };
+// Toplu render'da görünüm adı dosya adına eklenir (ör. "mutfak - Ön cephe")
+const cadGorselAdi = (ad, bilgi) => bilgi && bilgi.ad ? String(ad).replace(/(\.model)?\.\w+$/i, "") + " - " + bilgi.ad + ".jpg" : ad;
 EYLEM.cadKatalog = (el, gid) => {
   const g = bul("katalog_gorseller", gid); if(!g) return;
-  cadAc(g.ad, depoDosyasi(g.yol), yetki.yonetici && cevrimici ? async blob => {
-    if(await gorselleriYukle(g.projeId, [gorselDosyasi(blob, g.ad)])) bildir("Görüntü projeye eklendi");
+  cadAc(g.ad, depoDosyasi(g.yol), yetki.yonetici && cevrimici ? async (blob, bilgi) => {
+    if(await gorselleriYukle(g.projeId, [gorselDosyasi(blob, cadGorselAdi(g.ad, bilgi))])) bildir("Görüntü projeye eklendi");
   } : null, "Projeye fotoğraf olarak ekle", CAD_MALZEME + gid, null, {ad:g.ad, yol:g.yol, boyut:g.boyut, tur:g.tur, yer:"katalog", baslik:(bul("katalog", g.projeId) || {}).baslik || ""});
 };
 EYLEM.cadIs = (el, arg) => {
   const [ieId, id] = arg.split("|"), d = bul("dosyalar", id); if(!d) return;
-  cadAc(d.ad, depoDosyasi(d.yol), cevrimici ? blob => dosyaSecildi({files:[gorselDosyasi(blob, d.ad)], value:""}, ieId) : null, "İş emrine fotoğraf olarak ekle", CAD_MALZEME + id, null,
+  cadAc(d.ad, depoDosyasi(d.yol), cevrimici ? (blob, bilgi) => dosyaSecildi({files:[gorselDosyasi(blob, cadGorselAdi(d.ad, bilgi))], value:""}, ieId) : null, "İş emrine fotoğraf olarak ekle", CAD_MALZEME + id, null,
     {ad:d.ad, yol:d.yol, boyut:d.boyut, tur:d.tur, yer:"iş emri", baslik:(bul("is_emirleri", ieId) || {}).baslik || ""});
 };
 
