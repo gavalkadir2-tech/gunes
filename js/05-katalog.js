@@ -412,10 +412,12 @@ async function projeFotolariniKopyala(projeId, ieId){
 }
 
 /* --- 3B çizim görüntüleyici (cad3b.js; DWG / STL) --- */
-async function cadAc(ad, veri, kaydet, kaydetYazi){
+async function cadAc(ad, veri, kaydet, kaydetYazi, malzemeAnahtar){
   let m;
   try{ m = await import(new URL("cad3b.js", document.baseURI).href); }catch(e){ return uyar("3B görüntüleyici yüklenemedi", "İnternet bağlantınızı kontrol edin. (" + (e && e.message || e) + ")"); }
-  m.cadGoster({ad, veri, kaydet, kaydetYazi});
+  // Malzeme kütüphanesi (güncelleme 18) kuruluysa "Malzeme" düğmesiyle katmanlara kütüphaneden malzeme atanır
+  const malzeme = typeof cadMalzemeSaglayici === "function" ? cadMalzemeSaglayici(malzemeAnahtar) : null;
+  m.cadGoster(Object.assign({ad, veri, kaydet, kaydetYazi}, malzeme ? {malzeme} : {}));
 }
 async function depoDosyasi(yol_){
   await urlleriGetir([{yol:yol_}]);
@@ -433,11 +435,11 @@ EYLEM.cadKatalog = (el, gid) => {
   const g = bul("katalog_gorseller", gid); if(!g) return;
   cadAc(g.ad, depoDosyasi(g.yol), yetki.yonetici && cevrimici ? async blob => {
     if(await gorselleriYukle(g.projeId, [gorselDosyasi(blob, g.ad)])) bildir("Görüntü projeye eklendi");
-  } : null, "Projeye fotoğraf olarak ekle");
+  } : null, "Projeye fotoğraf olarak ekle", CAD_MALZEME + gid);
 };
 EYLEM.cadIs = (el, arg) => {
   const [ieId, id] = arg.split("|"), d = bul("dosyalar", id); if(!d) return;
-  cadAc(d.ad, depoDosyasi(d.yol), cevrimici ? blob => dosyaSecildi({files:[gorselDosyasi(blob, d.ad)], value:""}, ieId) : null, "İş emrine fotoğraf olarak ekle");
+  cadAc(d.ad, depoDosyasi(d.yol), cevrimici ? blob => dosyaSecildi({files:[gorselDosyasi(blob, d.ad)], value:""}, ieId) : null, "İş emrine fotoğraf olarak ekle", CAD_MALZEME + id);
 };
 
 /* --- Sunum modu --- */

@@ -45,7 +45,7 @@ function degisiklikMetni(t, eski, k){
     case "paylasimlar": return eski ? null : [kim + " müşteriye katalog bağlantısı gönderdi", b];
     case "personel_hareket": return eski ? null : [kim + " personel hesabına kayıt girdi", b];
     case "stok_hareket": return eski ? null : [kim + " stok " + (STOK_TUR[k.tur] || "").toLocaleLowerCase("tr") + " girdi", b];
-    case "ayarlar": return SESSIZ_AYAR[k.anahtar] ? null : [kim + " ayarları değiştirdi", AYAR_ADI[k.anahtar] || k.anahtar];
+    case "ayarlar": return SESSIZ_AYAR[k.anahtar] || /^cadMalzeme:/.test(k.anahtar) ? null : [kim + " ayarları değiştirdi", AYAR_ADI[k.anahtar] || k.anahtar];
   }
   return null;
 }

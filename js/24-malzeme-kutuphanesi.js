@@ -253,6 +253,34 @@ async function malzemeYukle(id, rol, f, tur){
   return anahtar;
 }
 
+/* ================= 3B GÖRÜNTÜLEYİCİYE MALZEME (aşama 3) ================= */
+// cad3b.js'e kütüphaneyi verir. Seçimler çizim başına "ayarlar" tablosunda "cadMalzeme:<dosya id>" anahtarıyla saklanır
+// ({katmanlar:{katman adı: malzeme id}}). Orijinal DWG / ADeko dosyası değişmez. anahtar boşsa (bilgisayardan açılan dosya) kaydedilmez.
+const CAD_MALZEME = "cadMalzeme:";
+function cadMalzemeSaglayici(anahtar){
+  if(eksikTablo.malzeme_kutuphanesi) return null;
+  const kayit = anahtar ? veri.ayarlar.find(x => x.anahtar === anahtar) : null;
+  const deger = kayit && kayit.deger && typeof kayit.deger === "object" ? kayit.deger : {};
+  const liste = veri.malzeme_kutuphanesi.map(m => {
+    const o = m.olcek || {}, k = (m.doku || {}).kucuk;
+    return {id:m.id, ad:m.ad, uretici:m.uretici, kod:m.kod, kategori:m.kategori, renk:renkGecerli(m.renk) || "#cccccc", parlaklik:Number(m.parlaklik) || 0,
+      puruzluluk:Number(m.puruzluluk) || 0, olcek:{u:Number(o.u) || 1, v:Number(o.v) || 1}, yon:m.yon || "", kucuk:k && /^data:image\/(jpeg|png);base64,/.test(k) ? k : ""};
+  }).sort((a, b) => a.ad.localeCompare(b.ad, "tr"));
+  return {
+    liste, atamalar:Object.assign({}, deger.katmanlar || {}),
+    async dokuUrl(mal){
+      const d = ((bul("malzeme_kutuphanesi", mal.id) || {}).doku) || {}, r = {};
+      const yollar = ["renk", "normal"].filter(k => typeof d[k] === "string" && d[k].indexOf(MALZEME_KLASOR) === 0);
+      if(!yollar.length || !cevrimici) return r;
+      await urlleriGetir(yollar.map(k => ({yol:d[k]})));
+      yollar.forEach(k => { const u = urlOnbellek[d[k]]; if(u) r[k] = u.url; });
+      return r;
+    },
+    kaydet: anahtar && yetki.yonetici && !yetki.salt ? async katmanlar => { await Depo.kaydet("ayarlar", {anahtar, deger:{katmanlar, zaman:Date.now()}}); } : null,
+    kaydetmeNedeni: !anahtar ? "Bilgisayardan açılan dosyada seçimler kaydedilmez" : !yetki.yonetici || yetki.salt ? "Seçimleri yalnız yönetici kaydedebilir" : ""
+  };
+}
+
 /* ================= DOSYA DENETİMİ VE RESİM OKUMA ================= */
 const dosyaUzanti = ad => { const m = /\.([a-z0-9]+)$/i.exec(ad || ""); return m ? m[1].toLowerCase() : ""; };
 const dosyaTabanAdi = yol_ => String(yol_ || "").split(/[\\/]/).pop();

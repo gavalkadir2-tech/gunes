@@ -433,6 +433,26 @@ const CSS = `
 .cad-render .cad-ilerleme i{display:block;width:240px;height:6px;border-radius:3px;background:rgba(255,255,255,.2);margin:10px auto 0;overflow:hidden}
 .cad-render .cad-ilerleme i b{display:block;height:100%;width:0;background:#fff}
 .cad-render div.sira{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+/* Malzeme kütüphanesinden atama paneli */
+.cad-malzeme{position:absolute;right:10px;top:10px;bottom:10px;width:min(340px,calc(100% - 20px));background:#fff;border:1px solid #e7e5e4;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.14);display:flex;flex-direction:column;font-size:13px;overflow:hidden;z-index:1}
+.cad-malzeme .cm-ust{display:flex;align-items:center;gap:8px;padding:8px 8px 8px 12px;border-bottom:1px solid #f0eeec}
+.cad-malzeme .cm-ust b{flex:1;font-size:14px}
+.cad-malzeme .cm-durum{color:#78716c;font-size:12px}
+.cad-malzeme .cm-ipucu{padding:6px 12px;color:#78716c;font-size:12px}
+.cad-malzeme .cm-katmanlar{overflow:auto;flex:1;min-height:60px;padding:0 6px 6px}
+.cad-malzeme .cm-secici{display:flex;flex-direction:column;min-height:0;flex:1.4;border-top:1px solid #f0eeec}
+.cad-malzeme .cm-secici[hidden]{display:none}
+.cad-malzeme .cm-baslik{padding:8px 12px 4px;font-weight:600}
+.cad-malzeme input{margin:0 10px 6px;height:34px;border:1px solid #e7e5e4;border-radius:9px;padding:0 10px;font:inherit;font-size:13px}
+.cad-malzeme .cm-liste{overflow:auto;flex:1;padding:0 6px 6px}
+.cad .cad-malzeme .cm-satir{display:flex;width:100%;align-items:center;gap:8px;height:auto;min-height:40px;padding:4px 6px;border:0;border-radius:8px;text-align:left;background:none;font-weight:400}
+.cad .cad-malzeme .cm-satir:hover{background:#f5f5f4}
+.cad .cad-malzeme .cm-satir.secili{background:#fef3c7}
+.cad-malzeme .cm-satir i,.cad-malzeme .cm-satir img{width:30px;height:30px;border-radius:6px;flex-shrink:0;border:1px solid #e7e5e4;object-fit:cover;display:block}
+.cad-malzeme .cm-satir span{min-width:0;flex:1}
+.cad-malzeme .cm-satir span b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cad-malzeme .cm-satir small{display:block;color:#78716c;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:600px){.cad-malzeme{left:8px;right:8px;top:auto;bottom:8px;width:auto;height:58%}}
 .cad-yuk{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;font-size:14px;color:#57534e;text-align:center;padding:20px}
 `;
 let cssEklendi = false;
@@ -447,7 +467,7 @@ export async function cadGoster(o){
   k.innerHTML = '<div class="cad-ust"><b></b>' +
     '<button data-g="iso">3B</button><button data-g="ust">Üst</button><button data-g="on">Ön</button><button data-g="sag">Yan</button><button data-g="tum">Tümü</button>' +
     '<button data-m="sunum" class="acik">Gerçekçi</button><button data-m="render">Render al</button><button data-m="kati" class="acik">Katı</button><button data-m="tel">Tel kafes</button><button data-m="katman">Katmanlar</button>' +
-    (o.kaydet ? '<button data-m="kaydet"></button>' : '') + '<button data-m="indir">Görüntü indir</button><button data-m="kapat" aria-label="Kapat">✕</button></div>' +
+    (o.malzeme ? '<button data-m="malzeme">Malzeme</button>' : '') + (o.kaydet ? '<button data-m="kaydet"></button>' : '') + '<button data-m="indir">Görüntü indir</button><button data-m="kapat" aria-label="Kapat">✕</button></div>' +
     '<div class="cad-alan"><div class="cad-yuk">Çizim hazırlanıyor…</div></div><div class="cad-bilgi"></div>';
   k.querySelector("b").textContent = o.ad || "Çizim";
   if(o.kaydet) k.querySelector('[data-m="kaydet"]').textContent = o.kaydetYazi || "Görüntüyü kaydet";
@@ -522,7 +542,7 @@ export async function cadGoster(o){
       if(d) geo.setAttribute("uv", new THREE.BufferAttribute(kutuUV(poz, d.tekrar), 2));
       const gercek = new THREE.MeshPhysicalMaterial({...ortak, color:s.renk, roughness:s.puruz, metalness:s.metal || 0, map:d ? d.tex : null,
         clearcoat:s.cila || 0, clearcoatRoughness:.3, transparent:!!s.saydam, opacity:s.saydam || 1, depthWrite:!s.saydam});
-      const m = new THREE.Mesh(geo, gercek); m.userData = {cad, gercek};
+      const m = new THREE.Mesh(geo, gercek); m.userData = {cad, gercek, katman:g.katman};
       m.castShadow = !s.saydam && !ZEMIN.test(g.katman); m.receiveShadow = true;
       if(ZEMIN.test(g.katman) && !sunumGizli(g.katman)) zeminVar = true;
       grup.g.add(m); yuzeyler.push(m);
@@ -534,7 +554,7 @@ export async function cadGoster(o){
       // Gerçekçi görünümde kenarlar malzemenin koyu tonunda ve çok hafif: panel aralıkları seçilir ama çizim gibi durmaz
       const s = sunumMalzemesi(g.katman, g.renk), cad = new THREE.LineBasicMaterial({color:g.renk});
       const gercek = kenar && s ? new THREE.LineBasicMaterial({color:new THREE.Color(s.doku ? 0x6b5038 : s.renk).multiplyScalar(.5), transparent:true, opacity:.22}) : cad;
-      const l = new THREE.LineSegments(geo, gercek); l.userData = {cad, gercek}; grup.g.add(l); (kenar ? kenarlar : cizgiler).push(l);
+      const l = new THREE.LineSegments(geo, gercek); l.userData = {cad, gercek, katman:g.katman}; grup.g.add(l); (kenar ? kenarlar : cizgiler).push(l);
     });
   });
   Object.entries(katmanNesne).forEach(([ad, x]) => { if(sunumGizli(ad)) x.g.visible = false; sahne.add(x.g); });
@@ -588,6 +608,148 @@ export async function cadGoster(o){
     '<span style="margin-left:auto">Döndür: sürükle · Kaydır: iki parmak / sağ tık · Yakınlaş: tekerlek' +
     (/\.stl$/i.test(o.ad || "") || o.ornek ? '' : ' · DWG okuma: <a href="https://github.com/mlightcad/libredwg-web" target="_blank" rel="noopener" style="color:inherit">LibreDWG</a> (GPL-3.0)') + '</span>';
 
+  /* --- Malzeme kütüphanesinden malzeme atama ---
+     o.malzeme: {liste:[{id, ad, uretici, kod, kategori, renk:"#rrggbb", parlaklik, puruzluluk (0–100), olcek:{u,v}, yon, kucuk}],
+                 atamalar:{katman: malzemeId}, dokuUrl:async m => ({renk, normal}), kaydet:async atamalar => …, kaydetmeNedeni}
+     Katmandaki tüm yüzeylere aynı malzeme uygulanır. Doku ölçeği: 1 = doku resmi 1 m × 1 m alanı kaplar.
+     "Otomatik" seçilince katmanın ilk (katman adından tahmin edilen) malzemesine dönülür. Orijinal çizim dosyası değişmez. */
+  const mk = o.malzeme || null, atama = {}, dokuBellek = {}, malzemeBul = id => mk && mk.liste.find(x => x.id === id);
+  let secKatman = null, vurgulu = null, kaydetZaman = null;
+  const katmanYuzey = ad => yuzeyler.filter(y => y.userData.katman === ad);
+  const yazHtml = t => String(t == null ? "" : t).replace(/[&<>"']/g, c => ({"&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"}[c]));
+  const yukleyici = new THREE.TextureLoader(); yukleyici.setCrossOrigin("anonymous");
+  const resimDoku = (url, renkli, yatay) => !url ? Promise.resolve(null) : new Promise(res => yukleyici.load(url, t => {
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    if(renkli) t.colorSpace = THREE.SRGBColorSpace;
+    if(yatay){ t.center.set(.5, .5); t.rotation = Math.PI / 2; }   // damar yatay: doku 90° çevrilir
+    res(t);
+  }, undefined, () => res(null)));
+  const malzemeDokulari = mal => dokuBellek[mal.id] || (dokuBellek[mal.id] = (async () => {
+    let u = {}; try{ u = (mk.dokuUrl && await mk.dokuUrl(mal)) || {}; }catch(e){ u = {}; }
+    const yatay = mal.yon === "Yatay";
+    const [renk, normal] = await Promise.all([resimDoku(u.renk, true, yatay), resimDoku(u.normal, false, yatay)]);
+    return {renk, normal};
+  })());
+  const vurgula = ad => {
+    if(vurgulu) katmanYuzey(vurgulu).forEach(y => { const g = y.userData.gercek; if(g.emissive) g.emissive.setHex(0); });
+    vurgulu = ad;
+    if(ad) katmanYuzey(ad).forEach(y => { const g = y.userData.gercek; if(g.emissive) g.emissive.setHex(0x3a2a00); });
+  };
+  const kenarRengi = (ad, renk) => kenarlar.forEach(l => {
+    if(l.userData.katman !== ad || l.userData.gercek === l.userData.cad) return;
+    const m = l.userData.gercek; if(m.userData.ilkRenk === undefined) m.userData.ilkRenk = m.color.getHex();
+    m.color.setHex(renk == null ? m.userData.ilkRenk : renk);
+  });
+  const malzemeUygula = async (ad, mal) => {
+    const kn = katmanNesne[ad]; if(!kn) return;
+    const yuz = katmanYuzey(ad), eskiVurgu = vurgulu === ad;
+    if(eskiVurgu) vurgula(null);
+    yuz.forEach(y => { if(!y.userData.ilk) y.userData.ilk = {gercek:y.userData.gercek, uv:y.geometry.getAttribute("uv") || null}; });
+    if(kn.ilkSunumRenk === undefined) kn.ilkSunumRenk = kn.sunumRenk;
+    const eski = kn.kmat; kn.kmat = null;
+    if(!mal){
+      yuz.forEach(y => { const i = y.userData.ilk; y.userData.gercek = i.gercek; if(i.uv) y.geometry.setAttribute("uv", i.uv); else y.geometry.deleteAttribute("uv"); if(sunum) y.material = i.gercek; });
+      kenarRengi(ad, null); kn.sunumRenk = kn.ilkSunumRenk;
+    } else {
+      const renk = new THREE.Color(/^#[0-9a-f]{6}$/i.test(mal.renk || "") ? mal.renk : "#cccccc");
+      const p = Math.min(1, Math.max(.03, (Number(mal.puruzluluk) || 0) / 100)), parl = Math.min(1, Math.max(0, (Number(mal.parlaklik) || 0) / 100));
+      const mat = new THREE.MeshPhysicalMaterial({side:THREE.DoubleSide, flatShading:true, polygonOffset:true, polygonOffsetFactor:1, polygonOffsetUnits:1,
+        color:renk, roughness:p, metalness:0, clearcoat:parl >= .3 ? Math.min(1, parl * 1.6) * (1 - p) : 0, clearcoatRoughness:Math.min(1, p * .6 + .05)});
+      kn.kmat = mat;
+      yuz.forEach(y => { y.userData.gercek = mat; if(sunum) y.material = mat; });
+      kenarRengi(ad, renk.clone().multiplyScalar(.5).getHex()); kn.sunumRenk = renk.getHex();
+      ciz();
+      const d = await malzemeDokulari(mal);
+      if(kn.kmat === mat && (d.renk || d.normal)){
+        const ol = mal.olcek || {}, tekrar = [1000 * (Number(ol.u) || 1), 1000 * (Number(ol.v) || 1)];
+        yuz.forEach(y => y.geometry.setAttribute("uv", new THREE.BufferAttribute(kutuUV(y.geometry.getAttribute("position").array, tekrar), 2)));
+        if(d.renk){ mat.map = d.renk; mat.color.setHex(0xffffff); }
+        if(d.normal) mat.normalMap = d.normal;
+        mat.needsUpdate = true;
+      }
+    }
+    if(eski) eski.dispose();   // dokular önbellekte kalır (aynı malzeme başka katmanda da kullanılabilir)
+    if(eskiVurgu) vurgula(ad);
+    ciz();
+  };
+  const malzemePaneli = () => alan.querySelector(".cad-malzeme");
+  function malzemePaneliKapat(){ const p = malzemePaneli(); if(p){ p.remove(); vurgula(null); secKatman = null; const b = k.querySelector('[data-m="malzeme"]'); if(b) b.classList.remove("acik"); ciz(); } }
+  const atamaKaydet = () => {
+    const d = malzemePaneli() && malzemePaneli().querySelector(".cm-durum");
+    if(!mk.kaydet){ if(d) d.textContent = mk.kaydetmeNedeni || "Kaydedilmez"; return; }
+    clearTimeout(kaydetZaman); if(d) d.textContent = "Kaydediliyor…";
+    kaydetZaman = setTimeout(async () => {
+      try{ await mk.kaydet(Object.assign({}, atama)); const x = malzemePaneli(); if(x) x.querySelector(".cm-durum").textContent = "Kaydedildi"; k.dataset.malzemeKayit = "tamam"; }
+      catch(e){ const x = malzemePaneli(); if(x) x.querySelector(".cm-durum").textContent = "Kaydedilemedi"; k.dataset.malzemeKayit = "hata"; }
+    }, 400);
+  };
+  const renkKutusu = hex => '<i style="background:#' + Number(hex || 0).toString(16).padStart(6, "0") + '"></i>';
+  const katmanlarHtml = () => Object.keys(katmanNesne).filter(ad => katmanYuzey(ad).length && katmanNesne[ad].g.visible).sort((a, b) => a.localeCompare(b, "tr")).map(ad => {
+    const mal = malzemeBul(atama[ad]);
+    return '<button class="cm-satir' + (ad === secKatman ? ' secili' : '') + '" data-ck="' + yazHtml(ad) + '">' + (mal && mal.kucuk ? '<img src="' + yazHtml(mal.kucuk) + '" alt="">' : renkKutusu(katmanNesne[ad].sunumRenk)) +
+      '<span><b>' + yazHtml(ad) + '</b><small>' + (mal ? yazHtml(mal.ad + (mal.uretici ? " · " + mal.uretici : "")) : atama[ad] ? "Silinmiş malzeme (otomatik gösteriliyor)" : "Otomatik") + '</small></span></button>';
+  }).join("") || '<div class="cm-ipucu">Bu çizimde yüzeyi olan katman yok.</div>';
+  const malzemeListeHtml = q => {
+    const kel = String(q || "").toLocaleLowerCase("tr").split(/\s+/).filter(Boolean), kod = s => String(s || "").toLocaleLowerCase("tr").replace(/[\s\-_.\/]+/g, "");
+    const l = mk.liste.filter(m => { const t = [m.ad, m.uretici, m.kod, m.kategori].join(" ").toLocaleLowerCase("tr"); return kel.every(w => t.indexOf(w) >= 0 || (kod(w) && kod(m.kod).indexOf(kod(w)) >= 0)); });
+    return '<button class="cm-satir' + (!atama[secKatman] ? ' secili' : '') + '" data-cs=""><i style="background:repeating-linear-gradient(45deg,#e7e5e4 0 4px,#fff 4px 8px)"></i><span><b>Otomatik</b><small>Çizimdeki katman adına göre</small></span></button>' +
+      l.slice(0, 300).map(m => '<button class="cm-satir' + (atama[secKatman] === m.id ? ' secili' : '') + '" data-cs="' + yazHtml(m.id) + '">' +
+        (m.kucuk ? '<img src="' + yazHtml(m.kucuk) + '" alt="" loading="lazy">' : '<i style="background:' + yazHtml(m.renk) + '"></i>') +
+        '<span><b>' + yazHtml(m.ad) + '</b><small>' + yazHtml([m.uretici, m.kod, m.kategori].filter(Boolean).join(" · ")) + '</small></span></button>').join("") +
+      (l.length > 300 ? '<div class="cm-ipucu">İlk 300 malzeme gösteriliyor; aramayı daraltın.</div>' : '') +
+      (!mk.liste.length ? '<div class="cm-ipucu">Malzeme kütüphanesi boş. Katalog → Malzeme kütüphanesi\'nden malzeme ekleyin.</div>' : !l.length ? '<div class="cm-ipucu">Bulunamadı.</div>' : '');
+  };
+  const katmanSec = ad => {
+    const p = malzemePaneli(); if(!p || !katmanNesne[ad]) return;
+    secKatman = ad; vurgula(ad); ciz();
+    p.querySelector(".cm-katmanlar").innerHTML = katmanlarHtml();
+    const s = p.querySelector(".cm-secici"); s.hidden = false;
+    s.querySelector(".cm-baslik").textContent = "“" + ad + "” için malzeme seçin";
+    s.querySelector(".cm-liste").innerHTML = malzemeListeHtml(s.querySelector("input").value);
+    const sec = p.querySelector('.cm-katmanlar .secili'); if(sec && sec.scrollIntoView) sec.scrollIntoView({block:"nearest"});
+  };
+  const malzemePaneliAc = () => {
+    if(!sunum) k.querySelector('[data-m="sunum"]').click();
+    const kp = alan.querySelector(".cad-katman"); if(kp){ kp.remove(); k.querySelector('[data-m="katman"]').classList.remove("acik"); }
+    k.querySelector('[data-m="malzeme"]').classList.add("acik");
+    const p = document.createElement("div"); p.className = "cad-malzeme";
+    p.innerHTML = '<div class="cm-ust"><b>Malzeme ata</b><span class="cm-durum">' + yazHtml(mk.kaydet ? "" : mk.kaydetmeNedeni || "") + '</span><button data-cm="kapat" aria-label="Kapat">✕</button></div>' +
+      '<div class="cm-ipucu">Modelde bir parçaya dokunun veya listeden katman seçin; malzeme o katmanın tüm parçalarına uygulanır.</div>' +
+      '<div class="cm-katmanlar">' + katmanlarHtml() + '</div>' +
+      '<div class="cm-secici" hidden><div class="cm-baslik"></div><input type="search" placeholder="Ad, marka, ürün kodu ara…"><div class="cm-liste"></div></div>';
+    p.addEventListener("click", e => {
+      const b = e.target.closest("button"); if(!b) return;
+      e.stopPropagation();
+      if(b.getAttribute("data-cm") === "kapat") return malzemePaneliKapat();
+      if(b.hasAttribute("data-ck")) return katmanSec(b.getAttribute("data-ck"));
+      if(b.hasAttribute("data-cs") && secKatman){
+        const id = b.getAttribute("data-cs"), mal = id ? malzemeBul(id) : null;
+        if(mal) atama[secKatman] = id; else delete atama[secKatman];
+        malzemeUygula(secKatman, mal).then(() => katmanSec(secKatman));
+        atamaKaydet();
+      }
+    });
+    p.querySelector("input").addEventListener("input", e => { p.querySelector(".cm-liste").innerHTML = malzemeListeHtml(e.target.value); });
+    alan.appendChild(p);
+  };
+  if(mk){
+    // Kayıtlı seçimler: katman hâlâ varsa ve malzeme kütüphanede duruyorsa uygulanır
+    Object.entries(mk.atamalar || {}).forEach(([ad, id]) => { atama[ad] = id; const mal = malzemeBul(id); if(mal && katmanNesne[ad]) malzemeUygula(ad, mal); });
+    // Modelde dokunulan parçanın katmanı seçilir (sürüklemede değil)
+    const isin = new THREE.Raycaster(); let bas = null;
+    renderer.domElement.addEventListener("pointerdown", e => { bas = [e.clientX, e.clientY]; });
+    renderer.domElement.addEventListener("pointerup", e => {
+      if(!bas || !malzemePaneli() || renderSurdu || Math.hypot(e.clientX - bas[0], e.clientY - bas[1]) > 6) return;
+      const r = renderer.domElement.getBoundingClientRect();
+      isin.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1), kamera);
+      const hedefler = yuzeyler.filter(y => y.visible && y.parent && y.parent.visible), v = isin.intersectObjects(hedefler, false)[0];
+      if(v) katmanSec(v.object.userData.katman);
+    });
+  }
+  // Testler ve uygulama için: katmana malzeme ata (id boşsa otomatik)
+  k.malzemeAta = (ad, id) => { const mal = id ? malzemeBul(id) : null; if(mal) atama[ad] = id; else delete atama[ad]; const p = malzemeUygula(ad, mal); if(mk) atamaKaydet(); return p; };
+  k.katmanMalzemesi = ad => { const y = katmanYuzey(ad)[0]; return y ? y.userData.gercek : null; };
+
   const blobIsle = async (blob, ne, b, ek) => {
     if(!blob) return;
     if(ne === "indir"){ const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = (o.ad || "cizim").replace(/\.\w+$/, "") + (ek || "") + ".jpg"; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); }
@@ -600,7 +762,7 @@ export async function cadGoster(o){
      2) Desteklenmezse (eski telefon, yükleme hatası): ışık ve piksel kaydırılarak çok kare toplanan hızlı render. */
   let renderSurdu = false;
   const renderAl = async () => {
-    if(renderSurdu) return; renderSurdu = true;
+    if(renderSurdu) return; renderSurdu = true; malzemePaneliKapat();
     const pencere = document.createElement("div"); pencere.className = "cad-render";
     pencere.innerHTML = '<div class="cad-ilerleme"><span class="y">Render motoru yükleniyor…</span><i><b></b></i></div><div class="sira"><button data-r="bitir" style="display:none">Bitir</button></div>';
     alan.appendChild(pencere);
@@ -761,8 +923,11 @@ export async function cadGoster(o){
     } else if(m === "kati" || m === "tel"){
       yuzeyler.forEach(x => { x.visible = m === "kati"; }); kenarlar.forEach(x => { x.visible = true; });
       k.querySelector('[data-m="kati"]').classList.toggle("acik", m === "kati"); k.querySelector('[data-m="tel"]').classList.toggle("acik", m === "tel"); ortamAyarla(); ciz();
+    } else if(m === "malzeme"){
+      if(malzemePaneli()) malzemePaneliKapat(); else malzemePaneliAc();
     } else if(m === "katman"){
       const p = alan.querySelector(".cad-katman"); if(p){ p.remove(); b.classList.remove("acik"); return; }
+      malzemePaneliKapat();
       b.classList.add("acik");
       const d = document.createElement("div"); d.className = "cad-katman";
       d.innerHTML = Object.keys(katmanNesne).sort().map(ad => '<label><input type="checkbox" data-k="' + ad.replace(/"/g, "&quot;") + '"' + (katmanNesne[ad].g.visible ? ' checked' : '') + '><i style="background:#' +

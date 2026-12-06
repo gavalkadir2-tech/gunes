@@ -93,7 +93,7 @@ function kayitBasligi(t, k){
     case "is_notlari": { const ie = bul("is_emirleri", k.isEmriId); return (ie ? ie.no + ": " : "") + String(k.metin || "").slice(0, 80); }
     case "faturalar": return [k.no, cariAdi(k.musteriId), para(k.toplam || 0)].filter(Boolean).join(" · ");
     case "hareketler": return ({giris:"Giriş", cikis:"Çıkış", borc:"Borç"}[k.tur] || k.tur) + " " + para(k.tutar || 0) + [k.kategori, cariAdi(k.musteriId), k.aciklama].filter(Boolean).map(x => " · " + x).join("");
-    case "ayarlar": return AYAR_ADI[k.anahtar] || k.anahtar;
+    case "ayarlar": return AYAR_ADI[k.anahtar] || (/^cadMalzeme:/.test(k.anahtar) ? "3B çizim malzeme seçimi" : k.anahtar);
     case "katalog": case "paylasimlar": return k.baslik || "";
     case "malzeme_kutuphanesi": return [k.ad, k.uretici, k.kod].filter(Boolean).join(" · ");
     case "puantaj": { const d = PUANTAJ.find(x => x[0] === k.durum); return ad("personel", k.personelId) + " · " + tarihYaz(k.tarih) + " · " + (d ? d[1] : k.durum || "") + (k.mesai ? " · " + k.mesai + " saat mesai" : ""); }
