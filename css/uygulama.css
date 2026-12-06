@@ -679,3 +679,17 @@ details.surum .sag-yazi{margin-left:auto;font-weight:600}
 .es-malzeme img,.es-malzeme .mk-renk{width:36px;height:36px;border-radius:8px;flex-shrink:0;object-fit:cover}
 .es-malzeme span{min-width:0}.es-malzeme b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(max-width:560px){.es-katman b,.es-malzeme b{white-space:normal;overflow-wrap:anywhere;font-size:14px}}
+/* ADeko listesinden teklif */
+.adk-rapor{margin:6px 0 0;padding-left:18px;font-size:13px;color:var(--soluk);line-height:1.5}
+.adk-tablo td{vertical-align:top}.adk-tablo select.kutu,.adk-tablo input.kutu{margin:0;height:36px;font-size:13px}
+.adk-tablo .s2{font-size:12px;color:var(--soluk)}
+.adk-tablo .adk-miktar{width:76px}.adk-tablo .adk-fiyat{width:96px}
+@media (max-width:640px){
+  .adk-tablo thead{display:none}
+  .adk-tablo tr{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;padding:10px 0;border-bottom:1px solid var(--cizgi)}
+  .adk-tablo td{border:0;padding:0}
+  .adk-tablo td:first-child,.adk-tablo td:nth-child(2),.adk-tablo .adk-durum{grid-column:1 / -1}
+  .adk-tablo td[data-l]::before{content:attr(data-l);display:block;font-size:12px;color:var(--soluk);margin-bottom:2px}
+  .adk-tablo .adk-birim{display:none}
+  .adk-tablo .adk-miktar,.adk-tablo .adk-fiyat{width:100%}
+}

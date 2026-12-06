@@ -38,7 +38,7 @@ const REHBER = [
   {id:"kesif", b:"Ölçü / keşif", k:"olcu kesif duvar olcusu tesisat yerinde olcu", yer:"ana", sec:'[data-git="is-form/-/-/-/kesif"]',
     a:["Ana sayfa → “Ölçü / Keşif” (ya da iş emrinde “Ölçü / keşif”).", "Duvar uzunluklarını, tavan yüksekliğini, tesisat yerlerini ve notları yazın; fotoğraf ekleyin.", "Kaydet. “Ölçülerden teklif kalemleri oluştur” ile modüllerden teklif çıkar."]},
   {id:"teklif", b:"Teklif hazırlama ve yazdırma", k:"teklif fiyat teklifi yazdir pdf gonder whatsapp", yer:"isler",
-    a:["İş emrini açın (durumu “Teklif”).", "Kalemlere fiyat yazın veya “Modülden ekle” / “Malzemeden hesapla” kullanın.", "“Teklifi yazdır”: PDF alın veya WhatsApp ile “Fiyat teklifi” mesajı gönderin.", "Onaylanınca durumu “Sipariş alındı” yapın."]},
+    a:["İş emrini açın (durumu “Teklif”).", "Kalemlere fiyat yazın veya “Modülden ekle” / “Malzemeden hesapla” / “ADeko listesinden” kullanın.", "“Teklifi yazdır”: PDF alın veya WhatsApp ile “Fiyat teklifi” mesajı gönderin.", "Onaylanınca durumu “Sipariş alındı” yapın."]},
   {id:"kesim", b:"Kesim listesi ve plaka planı", k:"kesim listesi plaka sunta mdf parca kesim plani optimizasyon fire", yer:"isler",
     a:["İş emrini açın → “Kesim listesi”.", "“Tüm modüllerden parça üret” veya sipariş kaleminden dolap gövdesi üretin; parçaları düzenleyin.", "Kesim yöntemi “Kolay kesim” iken her plakanın altında sıralı kesim talimatı çıkar.", "“Atölyeye yazdır”, Excel / CSV, parça etiketleri; “Plakaları stoktan düş”."]},
   {id:"plaka", b:"Plaka ölçüsü (2100×2800, 1830×3660)", k:"plaka olcusu ebat 1830 3660 2100 2800 sunta boyutu", yer:"malzemeler", y:"yonetici",

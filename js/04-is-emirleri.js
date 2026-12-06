@@ -108,7 +108,7 @@ function ekranIsForm(id, cariId, projeId, sonra){
   const pr = ie ? null : bul("katalog", projeId), prFoto = pr && cevrimici ? projeGorselleri(pr.id).length : 0;
   const kol0 = ie ? ie.kol || "" : varsayilanKol(null);
   const tk = ie ? isTeklif(ie) : {}, mevcut = ie ? ie.asamalar.map(a => a.ad) : kolAsamalari(kol0);
-  form = {durum: ie ? ie.durum : pr || sonra === "kesif" ? "Teklif" : "Sipariş alındı", oncelik: ie ? ie.oncelik : "Normal", odeme:"Nakit", ortak:benimOrtak(), projeId: pr ? pr.id : null,
+  form = {isId: ie ? ie.id : null, durum: ie ? ie.durum : pr || sonra === "kesif" ? "Teklif" : "Sipariş alındı", oncelik: ie ? ie.oncelik : "Normal", odeme:"Nakit", ortak:benimOrtak(), projeId: pr ? pr.id : null,
     sonraKesif: !ie && sonra === "kesif",
     ikalemler: ie && ie.kalemler.length ? ie.kalemler.map(k => Object.assign({}, k)) :
       pr ? [{ad: pr.kategori ? pr.kategori + " — " + pr.baslik : pr.baslik, olcu:pr.olcu, renk:pr.malzeme, adet:1, katalogId:pr.id}] : [bosKalem()],
@@ -126,7 +126,8 @@ function ekranIsForm(id, cariId, projeId, sonra){
     kolAlani(kol0) +
     '<div class="form-bolum">Sipariş kalemleri</div><div id="ikalemler">' + form.ikalemler.map(ikalemHtml).join("") + '</div>' +
     '<div class="buton-sira" style="margin-top:10px"><button type="button" class="buton ikincil kucuk" style="margin:0" data-is="ikalemEkle">' + ik("arti") + 'Ürün ekle</button>' +
-      '<button type="button" class="buton ikincil kucuk" style="margin:0" data-is="modulKalemEkle">' + ik("kup") + 'Modülden ekle</button></div>' +
+      '<button type="button" class="buton ikincil kucuk" style="margin:0" data-is="modulKalemEkle">' + ik("kup") + 'Modülden ekle</button>' +
+      '<button type="button" class="buton ikincil kucuk" style="margin:0" data-is="adekoTeklif">' + ik("yukle") + 'ADeko listesinden</button></div>' +
     '<label class="etiket" for="aciklama">Notlar / özel istekler <span class="ist">(kumaş, kulp, montaj detayı…)</span></label><textarea id="aciklama" class="kutu" maxlength="2000">' + esc(ie ? ie.aciklama : pr ? pr.aciklama : "") + '</textarea>' +
     (prFoto ? '<label style="display:flex;align-items:center;gap:8px;margin-top:12px;font-size:14px"><input type="checkbox" id="fotoKopyala" checked> Projenin ' + prFoto + ' fotoğrafını iş emrine ekle</label>' : '') +
     '<div class="form-bolum">Fiyat <span style="text-transform:none;font-weight:500">(KDV hariç yazın; KDV seçtiğiniz orana göre eklenir)</span></div>' +
@@ -202,12 +203,17 @@ EYLEM.isKaydet = (btn, id) => {
   const k = Object.assign(isAlanlari({}), eski || {}, {id: id || yeniId(), no: eski ? eski.no : siradakiNo(sistem().isOnEk, veri.is_emirleri), musteriId:cari, baslik, durum:form.durum, oncelik:form.oncelik, kategori:deger("isTuru"),
     sorumlu:deger("sorumlu"), adres:deger("adres"), kalemler, asamalar, teslimTarihi:deger("teslim") || null, tutar:h.toplam, kol:kolVar() && form.kol != null ? form.kol : (eski && eski.kol) || "", uretimGun:Math.max(0, sayiOku(deger("uretimGun")) || 0) || null,
     aciklama:deger("aciklama"), teklif, kesif: eski ? eski.kesif : {}, olusma: eski ? eski.olusma : Date.now()});
+  // ADeko listesinden gelen parçalar kesim listesine eklenir (sütun yoksa eklenmez, kullanıcıya söylenir)
+  const adkParca = form.adekoKesim && form.adekoKesim.length && !(cevrimici && eksikSutun.kesim) ? form.adekoKesim : null;
+  if(adkParca){ const ek = eski && eski.kesim || {}; k.kesim = Object.assign({testere:4, pay:10, yontem:"kolay"}, ek, {parcalar:(Array.isArray(ek.parcalar) ? ek.parcalar : []).concat(adkParca)}); }
   teklifSurumEkle(eski, k);   // teklif değiştiyse önceki hâli sürüm olarak saklanır
   islem(btn, async () => {
     await Depo.kaydet("is_emirleri", Object.assign(k, form._surum != null ? {_surum:form._surum} : {}));
     if(!id) await notEkle(k.id, pr ? "Katalogdan teklif açıldı: " + pr.baslik : "İş emri açıldı");
     else if(eski.durum !== k.durum) await notEkle(k.id, "Durum: " + eski.durum + " → " + k.durum);
     if(fotoKopyala) await projeFotolariniKopyala(pr.id, k.id);
+    if(adkParca) await notEkle(k.id, "ADeko listesinden " + adkParca.length + " satır parça kesim listesine eklendi");
+    else if(form.adekoKesim && form.adekoKesim.length) uyar("Parçalar kesim listesine eklenmedi", "Supabase'de supabase-guncelleme-10.sql dosyasını çalıştırın.");
     if(kapora > 0) await Depo.kaydet("hareketler", {id:yeniId(), tur:"giris", tutar:yuvarla(kapora), kategori:"Kapora / Peşinat", odeme:form.odeme,
       musteriId:cari, isEmriId:k.id, faturaId:null, aciklama:baslik, tarih:bugun(), olusma:Date.now(), ortak:form.ortak || "", hedef:""});
     if(id){ bildir("Kaydedildi"); geri(); }
