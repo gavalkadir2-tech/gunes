@@ -278,7 +278,7 @@ function ekranIs(id){
       '<button class="buton ikincil kucuk" onclick="document.getElementById(\'dosyaSec\').click()">' + ik("ataç") + 'Dosya / video ekle</button>' +
       (Y && dl.filter(d => dosyaTuru(d) === "g").length >= 2 ? '<button class="buton ikincil kucuk" data-git="oncesonra/' + id + '">' + ik("resim") + 'Önce / sonra görseli</button>' : '') + '</div>' +
       '<input type="file" id="kameraSec" accept="image/*" capture="environment" style="display:none" onchange="dosyaSecildi(this,\'' + id + '\')">' +
-      '<input type="file" id="dosyaSec" multiple accept="image/*,video/*,.pdf,.doc,.docx,.xls,.xlsx,.dwg,.dxf,.txt" style="display:none" onchange="dosyaSecildi(this,\'' + id + '\')">'
+      '<input type="file" id="dosyaSec" multiple accept="image/*,video/*,.pdf,.doc,.docx,.xls,.xlsx,.dwg,.dxf,.stl,.fbx,.obj,.mtl,.glb,.gltf,.bin,.txt" style="display:none" onchange="dosyaSecildi(this,\'' + id + '\')">'
       : '<div class="alt-bilgi">Dosya yüklemek için bulut bağlantısı gerekir.</div>') + galeriHtml(id) + '</div>' +
     '<div class="kart yazdirma not-kart"><div class="kart-baslik"><span>Notlar ve geçmiş</span></div>' +
       '<div class="yazdirma"><textarea id="yeniNot" class="kutu" style="min-height:64px" maxlength="1000" placeholder="Not yazın (örn: Müşteri kumaşı değiştirmek istedi)"></textarea>' +
@@ -371,9 +371,11 @@ async function gorselKucult(file, enFazla){
   return file;
 }
 async function dosyaSecildi(input, ieId){
-  const liste = Array.from(input.files || []); input.value = "";
+  let liste = Array.from(input.files || []); input.value = "";
   if(!liste.length) return;
   let tamam = 0; const sorunlu = [];
+  // 3B model ile birlikte seçilen MTL / BIN / dokular tek "….model.zip" olarak yüklenir (katalogdaki gibi)
+  if(typeof cadPaketle === "function" && liste.some(f => /\.(obj|gltf|fbx)$/i.test(f.name))) liste = await cadPaketle(liste, sorunlu);
   for(let i = 0; i < liste.length; i++){
     yuklemeGoster("Yükleniyor " + (i + 1) + "/" + liste.length + "…");
     let yuklenen = null;

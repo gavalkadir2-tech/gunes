@@ -24,8 +24,14 @@ const gorselSira = (a, b) => a.sira - b.sira || a.olusma - b.olusma;
 const videoMu = g => /^video\//.test(g.tur || "") || /\.(mp4|mov|webm|m4v)(\?|$)/i.test(g.yol || "");
 const medyaEtiket = (g, ek) => videoMu(g) ? '<video data-yol="' + esc(g.yol) + '" preload="metadata" muted playsinline></video><span class="oynat">' + ik("oynat") + '</span>'
   : '<img data-yol="' + esc(g.yol) + '" loading="lazy" alt="' + esc(ek || "") + '">';
-// 3B çizimler (DWG / STL) aynı tabloda durur ama kapak, galeri, sunum ve paylaşımda kullanılmaz.
-const CAD_UZANTI = /\.(dwg|stl)$/i;
+// 3B çizimler / modeller (DWG, DXF, STL, FBX, OBJ, GLB, GLTF) aynı tabloda durur ama kapak, galeri, sunum ve paylaşımda kullanılmaz.
+// "….model.zip": OBJ / GLTF / FBX ile MTL, BIN ve doku dosyalarının birlikte paketlendiği model (yüklerken otomatik paketlenir).
+const CAD_UZANTI = /\.(dwg|dxf|stl|fbx|obj|glb|gltf)$|\.model\.zip$/i;
+const CAD_ANA = /\.(dwg|dxf|stl|fbx|obj|glb|gltf)$/i, CAD_EK = /\.(mtl|bin|png|jpe?g|tga)$/i;
+const CAD_KABUL = ".dwg,.dxf,.stl,.fbx,.obj,.mtl,.glb,.gltf,.bin,.tga,.zip";
+const CAD_SINIR = {dosyaSayisi:5000, toplam:2048 * 1048576};
+const cadTuru = ad => ({dwg:"application/acad", dxf:"image/vnd.dxf", stl:"model/stl", fbx:"application/octet-stream", obj:"model/obj", glb:"model/gltf-binary", gltf:"model/gltf+json", zip:"application/zip"})[(String(ad).match(/\.(\w+)$/) || [])[1] && String(ad).match(/\.(\w+)$/)[1].toLowerCase()] || "";
+const tabanAd = ad => String(ad).replace(/\\/g, "/").split("/").pop();
 const cadMi = g => CAD_UZANTI.test(g.ad || "") || /^(application\/acad|model\/stl)$/.test(g.tur || "");
 const projeMedya = id => projeGorselleri(id).filter(g => !cadMi(g));
 const projeCizimleri = id => projeGorselleri(id).filter(cadMi);
@@ -104,7 +110,7 @@ function ekranProje(id){
     (cevrimici ? '<div class="buton-sira yonetici-ozel" style="margin-top:8px"><button class="buton ikincil kucuk" onclick="document.getElementById(\'kKamera\').click()">' + ik("kamera") + 'Fotoğraf çek</button>' +
       '<button class="buton ikincil kucuk" onclick="document.getElementById(\'kGaleri\').click()">' + ik("yukle") + 'Fotoğraf / video / çizim yükle</button></div>' +
       '<input type="file" id="kKamera" accept="image/*" capture="environment" style="display:none" onchange="gorselSecildi(this,\'' + id + '\')">' +
-      '<input type="file" id="kGaleri" accept="image/*,video/*,.dwg,.stl" multiple style="display:none" onchange="gorselSecildi(this,\'' + id + '\')">'
+      '<input type="file" id="kGaleri" accept="image/*,video/*,' + CAD_KABUL + '" multiple style="display:none" onchange="gorselSecildi(this,\'' + id + '\')">'
       : '<div class="alt-bilgi">Fotoğraf yüklemek için bulut bağlantısı gerekir.</div>') +
     (g.length ? '<div class="galeri">' + g.map((x, i) => '<div class="foto-sar"><button class="foto" data-is="projeSunum" data-arg="' + id + '|' + i + '">' + medyaEtiket(x, x.ad) + '</button>' +
         (x === projeKapak(id) ? '<span class="kapak-rozet">Kapak</span>' : '') + '<button class="menu-dugme yonetici-ozel" data-is="gorselMenu" data-arg="' + x.id + '" aria-label="Fotoğraf işlemleri">⋯</button></div>').join("") + '</div>' +
@@ -301,8 +307,11 @@ async function gorselSecildi(input, projeId){
 // toplu: {etiket, sorunlu:[]} verilirse ilerleme yazısına etiket eklenir, hatalar listeye yazılır (toplu içe aktarma).
 async function gorselleriYukle(projeId, liste, toplu){
   const uygun = f => /^(image|video)\//.test(f.type) || CAD_UZANTI.test(f.name);
-  const turu = f => /\.dwg$/i.test(f.name) ? "application/acad" : /\.stl$/i.test(f.name) ? "model/stl" : f.type;
-  const resimler = liste.filter(uygun), sorunlu = liste.filter(f => !uygun(f)).map(f => f.name + " (fotoğraf, video veya DWG / STL çizimi değil)");
+  const turu = f => cadTuru(f.name) || f.type;
+  const sorunlu = [];
+  if(liste.some(f => /\.(obj|gltf|fbx|zip)$/i.test(f.name))) liste = await cadPaketle(liste, sorunlu);
+  const resimler = liste.filter(uygun);
+  liste.filter(f => !uygun(f)).forEach(f => sorunlu.push(f.name + (/\.(mtl|bin|tga)$/i.test(f.name) ? " (modelle birlikte seçilmedi veya model bu dosyayı anmıyor)" : " (fotoğraf, video veya 3B çizim / model değil)")));
   let sira = projeGorselleri(projeId).reduce((m, g) => Math.max(m, g.sira), 0), tamam = 0;
   for(let i = 0; i < resimler.length; i++){
     yuklemeGoster((toplu ? toplu.etiket + " · " : "") + (/^video\//.test(resimler[i].type) ? "Video" : CAD_UZANTI.test(resimler[i].name) ? "Çizim" : "Fotoğraf") + " yükleniyor " + (i + 1) + "/" + resimler.length + "…");
@@ -412,12 +421,71 @@ async function projeFotolariniKopyala(projeId, ieId){
 }
 
 /* --- 3B çizim görüntüleyici (cad3b.js; DWG / STL) --- */
-async function cadAc(ad, veri, kaydet, kaydetYazi, malzemeAnahtar){
+// ZIP'teki model ve yardımcı dosyaları (MTL, BIN, dokular) belleğe alır. Diske hiçbir şey yazılmaz; dosya adları yalnız eşleştirme içindir.
+async function cadZipAc(blob, red){
+  await jszipYukle();
+  const z = await JSZip.loadAsync(blob), girdiler = Object.values(z.files).filter(e => !e.dir && !/(^|\/)__MACOSX\//.test(e.name));
+  if(girdiler.length > CAD_SINIR.dosyaSayisi) throw new Error("ZIP içinde çok fazla dosya var (" + girdiler.length + ")");
+  let toplam = 0; const l = [];
+  for(const e of girdiler){
+    const ad = tabanAd(e.name);
+    if(!CAD_ANA.test(ad) && !CAD_EK.test(ad)){ red.push(e.name + ": desteklenmeyen dosya türü, atlandı"); continue; }
+    toplam += e._data && e._data.uncompressedSize || 0;
+    if(toplam > CAD_SINIR.toplam) throw new Error("ZIP açıldığında 2 GB'ı aşıyor");
+    l.push({ad, veri:await e.async("arraybuffer")});
+  }
+  return l;
+}
+// Seçilen dosyalar (ZIP'ler açılarak) → {dosyalar:[{ad, veri}], red:[…]}
+async function cadDosyalari(liste){
+  const dosyalar = [], red = [];
+  for(const f of liste){
+    if(/\.zip$/i.test(f.name)){ try{ dosyalar.push(...await cadZipAc(f, red)); }catch(e){ red.push(f.name + ": ZIP açılamadı (" + (e && e.message || e) + ")"); } }
+    else if(CAD_ANA.test(f.name) || CAD_EK.test(f.name)) dosyalar.push({ad:f.name, veri:await f.arrayBuffer()});
+    else red.push(f.name + ": desteklenmeyen dosya türü");
+  }
+  return {dosyalar, red};
+}
+// Yüklemeden önce: OBJ / GLTF / FBX ile birlikte seçilen MTL, BIN ve modelin adını andığı dokular tek "….model.zip" olur;
+// model içeren ZIP'ler "….model.zip" adını alır. Böylece model sonradan açılınca dokuları da gelir.
+async function cadPaketle(liste, sorunlu){
+  const sonuc = [], kullanilan = new Set();
+  const latin = buf => { const u = new Uint8Array(buf), p = []; for(let i = 0; i < u.length; i += 65536) p.push(String.fromCharCode.apply(null, u.subarray(i, i + 65536))); return p.join("").toLowerCase(); };
+  for(const f of liste.filter(f => /\.(obj|gltf|fbx)$/i.test(f.name))){
+    const ekler = liste.filter(x => x !== f && !kullanilan.has(x) && CAD_EK.test(x.name));
+    if(!ekler.length) continue;
+    let metin = latin(await f.arrayBuffer());
+    const mtl = ekler.filter(x => /\.(mtl|bin)$/i.test(x.name) && metin.indexOf(x.name.toLowerCase()) >= 0);
+    for(const m of mtl) if(/\.mtl$/i.test(m.name)) metin += "\n" + (await m.text()).toLowerCase();
+    const bagli = ekler.filter(x => mtl.includes(x) || metin.indexOf(x.name.toLowerCase()) >= 0);
+    if(!bagli.length) continue;
+    await jszipYukle();
+    const z = new JSZip(); z.file(f.name, f); bagli.forEach(x => z.file(x.name, x));
+    const blob = await z.generateAsync({type:"blob", compression:"STORE"});
+    sonuc.push(new File([blob], f.name.replace(/\.\w+$/, "") + ".model.zip", {type:"application/zip"}));
+    kullanilan.add(f); bagli.forEach(x => kullanilan.add(x));
+  }
+  for(const f of liste){
+    if(kullanilan.has(f)) continue;
+    if(/\.zip$/i.test(f.name) && !/\.model\.zip$/i.test(f.name)){
+      try{
+        await jszipYukle(); const z = await JSZip.loadAsync(f);
+        if(Object.keys(z.files).some(n => CAD_ANA.test(n))){ sonuc.push(new File([f], f.name.replace(/\.zip$/i, "") + ".model.zip", {type:"application/zip"})); continue; }
+        sorunlu.push(f.name + " (içinde 3B model yok)"); continue;
+      }catch(e){ sorunlu.push(f.name + " (ZIP açılamadı)"); continue; }
+    }
+    sonuc.push(f);
+  }
+  return sonuc;
+}
+async function cadAc(ad, veri, kaydet, kaydetYazi, malzemeAnahtar, dosyalar){
+  // Kayıtlı model paketi: ZIP açılır, model ve dokuları birlikte görüntüleyiciye verilir
+  if(!dosyalar && /\.zip$/i.test(ad)) dosyalar = Promise.resolve(veri).then(async b => { const red = []; return {dosyalar:await cadZipAc(new Blob([b]), red), red}; });
   let m;
   try{ m = await import(new URL("cad3b.js", document.baseURI).href); }catch(e){ return uyar("3B görüntüleyici yüklenemedi", "İnternet bağlantınızı kontrol edin. (" + (e && e.message || e) + ")"); }
   // Malzeme kütüphanesi (güncelleme 18) kuruluysa "Malzeme" düğmesiyle katmanlara kütüphaneden malzeme atanır
   const malzeme = typeof cadMalzemeSaglayici === "function" ? cadMalzemeSaglayici(malzemeAnahtar) : null;
-  m.cadGoster(Object.assign({ad, veri, kaydet, kaydetYazi}, malzeme ? {malzeme} : {}));
+  m.cadGoster(Object.assign({ad, veri, kaydet, kaydetYazi}, dosyalar ? {dosyalar} : {}, malzeme ? {malzeme} : {}));
 }
 async function depoDosyasi(yol_){
   await urlleriGetir([{yol:yol_}]);
@@ -426,9 +494,14 @@ async function depoDosyasi(yol_){
   return r.arrayBuffer();
 }
 const gorselDosyasi = (blob, ad) => new File([blob], ad.replace(/\.\w+$/, "") + "-3b.jpg", {type:"image/jpeg"});
+// Bilgisayardan açma: tek dosya veya model + MTL / BIN / dokular birlikte (ya da ZIP) seçilir. Hiçbir yere yüklenmez.
 EYLEM.cadYerel = () => {
-  const i = document.createElement("input"); i.type = "file"; i.accept = ".dwg,.stl";
-  i.onchange = () => { const f = i.files[0]; if(f) cadAc(f.name, f.arrayBuffer()); };
+  const i = document.createElement("input"); i.type = "file"; i.multiple = true; i.accept = CAD_KABUL + ",.png,.jpg,.jpeg";
+  i.onchange = () => {
+    const l = Array.from(i.files || []); if(!l.length) return;
+    if(l.length === 1 && CAD_ANA.test(l[0].name)) return cadAc(l[0].name, l[0].arrayBuffer());
+    cadAc((l.find(f => CAD_ANA.test(f.name)) || l[0]).name, null, null, null, null, cadDosyalari(l));
+  };
   i.click();
 };
 EYLEM.cadKatalog = (el, gid) => {

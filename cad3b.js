@@ -1,4 +1,4 @@
-// Güneş Mobilya — 3B çizim görüntüleyici (DWG / STL)
+// Güneş Mobilya — 3B çizim görüntüleyici (DWG / DXF / STL / FBX / OBJ / GLB / GLTF; içe aktarma cad-ice.js)
 // DWG: LibreDWG (GPL-3.0, @mlightcad/libredwg-web) ile okunur; 3B katılar (3DSOLID, REGION, BODY) acis.js ile yüzlere çevrilir.
 // Çizim: three.js. Kütüphaneler ancak bir çizim açıldığında CDN'den yüklenir.
 import * as THREE from "three";
@@ -455,6 +455,18 @@ const CSS = `
 .cad-malzeme .cm-satir span{min-width:0;flex:1}
 .cad-malzeme .cm-satir span b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cad-malzeme .cm-satir small{display:block;color:#78716c;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cad-rapor .cr-govde{overflow:auto;flex:1;padding-bottom:8px}
+.cad-rapor .cr-baslik{padding:10px 12px 4px;font-weight:600}
+.cad-rapor ul{margin:0;padding:0 12px 0 28px}.cad-rapor li{margin:2px 0;overflow-wrap:anywhere}
+.cad-rapor .cr-uyari li{color:#b45309}
+.cad-rapor .cr-tamam{padding:8px 12px;color:#15803d}
+.cad-rapor .cr-satir{display:flex;gap:8px;padding:4px 12px}.cad-rapor .cr-satir span{font-weight:600;flex-shrink:0}.cad-rapor .cr-satir small{color:#57534e}
+.cad-rapor .cr-sec{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:2px 12px 6px;color:#78716c;font-size:12px}
+.cad .cad-rapor .cr-sec button,.cad .cad-rapor .cm-ust button[data-cr="indir"]{height:28px;padding:0 10px;font-size:12px}
+.cad-rapor .cr-mal{display:flex;gap:8px;align-items:center;padding:4px 12px}
+.cad-rapor .cr-mal i{width:26px;height:26px;border-radius:6px;border:1px solid #e7e5e4;flex-shrink:0}
+.cad-rapor .cr-mal span{min-width:0}.cad-rapor .cr-mal b{display:block;overflow-wrap:anywhere;font-weight:600}.cad-rapor .cr-mal small{color:#78716c}
+.cad .cad-bilgi .cad-rapor-uyari{height:auto;padding:2px 8px;border:1px solid #fcd34d;background:#fffbeb;color:#b45309;border-radius:8px;font-size:12px;font-weight:600}
 @media(max-width:600px){.cad-malzeme{left:8px;right:8px;top:auto;bottom:8px;width:auto;height:58%}}
 .cad-yuk{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;font-size:14px;color:#57534e;text-align:center;padding:20px}
 `;
@@ -470,7 +482,7 @@ export async function cadGoster(o){
   k.innerHTML = '<div class="cad-ust"><b></b>' +
     '<button data-g="iso">3B</button><button data-g="ust">Üst</button><button data-g="on">Ön</button><button data-g="sag">Yan</button><button data-g="tum">Tümü</button>' +
     '<button data-m="sunum" class="acik">Gerçekçi</button><button data-m="render">Render al</button><button data-m="kati" class="acik">Katı</button><button data-m="tel">Tel kafes</button><button data-m="katman">Katmanlar</button>' +
-    (o.malzeme ? '<button data-m="malzeme">Malzeme</button>' : '') + (o.kaydet ? '<button data-m="kaydet"></button>' : '') + '<button data-m="indir">Görüntü indir</button><button data-m="kapat" aria-label="Kapat">✕</button></div>' +
+    (o.malzeme ? '<button data-m="malzeme">Malzeme</button>' : '') + (o.kaydet ? '<button data-m="kaydet"></button>' : '') + '<button data-m="rapor">Aktarım raporu</button><button data-m="indir">Görüntü indir</button><button data-m="kapat" aria-label="Kapat">✕</button></div>' +
     '<div class="cad-alan"><div class="cad-yuk">Çizim hazırlanıyor…</div></div><div class="cad-bilgi"></div>';
   k.querySelector("b").textContent = o.ad || "Çizim";
   if(o.kaydet) k.querySelector('[data-m="kaydet"]').textContent = o.kaydetYazi || "Görüntüyü kaydet";
@@ -487,22 +499,38 @@ export async function cadGoster(o){
   window.addEventListener("hashchange", kapat); document.addEventListener("keydown", tus);
   k.querySelector('[data-m="kapat"]').onclick = kapat;
 
-  let sonuc;
+  let sonuc, tur = "ornek", rapor = null;
   try{
-    const veri = await o.veri;
+    let veri = await o.veri;
     if(kapandi) return;
-    const stl = /\.stl$/i.test(o.ad || "");
-    if(!stl) yuk.textContent = "DWG okuyucu yükleniyor (ilk açılışta ~3 MB)…";
-    sonuc = o.ornek ? (() => { const T = new Toplayici(); o.ornek(T); return {T, birim:"mm"}; })() : stl ? stlTopla(veri) : sahneTopla(await dwgOku(veri));
+    if(o.ornek) sonuc = (() => { const T = new Toplayici(); o.ornek(T); return {T, birim:"mm"}; })();
+    else {
+      const ice = await import("./cad-ice.js");
+      // Birlikte seçilen dosyalar / ZIP: model seçilir, MTL / BIN / dokular yardımcı dosya olur
+      let paket = null, red = [];
+      if(o.dosyalar){
+        const d = await o.dosyalar; red = (d.red || []).slice(); paket = ice.paketHazirla(d.dosyalar, red);
+        veri = paket.ana.veri; o = Object.assign({}, o, {ad:paket.ana.ad}); k.querySelector("b").textContent = paket.ana.ad;
+      }
+      tur = ice.turDenetle(o.ad || "", veri); rapor = ice.yeniRapor(tur.toUpperCase());
+      red.forEach(x => rapor.uyarilar.push(x));
+      if(paket && !/^(fbx|obj|glb|gltf)$/.test(tur) && paket.ekler.size) paket.ekler.forEach(e => rapor.kullanilmayan.push(e.ad));
+      if(tur === "dwg"){ yuk.textContent = "DWG okuyucu yükleniyor (ilk açılışta ~3 MB)…"; sonuc = sahneTopla(await dwgOku(veri)); }
+      else if(tur === "dxf"){ yuk.textContent = "DXF okunuyor…"; sonuc = sahneTopla(ice.dxfOku(veri, rapor)); }
+      else if(tur === "stl") sonuc = stlTopla(veri);
+      else { yuk.textContent = tur.toUpperCase() + " modeli okunuyor…"; sonuc = await ice.modelOku(tur, o.ad, veri, paket ? paket.ekler : await o.ekler, new Toplayici(), rapor, {birim:o.birim, eksen:o.eksen}); }
+    }
   }catch(e){
     if(kapandi) return;
     const m = String(e && e.message || e);
     yuk.innerHTML = "<b>Çizim açılamadı.</b><div>" + (/memory|Memory|RangeError/.test(m) ? "Cihazın belleği yetmedi; bilgisayarda açmayı deneyin." : m.replace(/[<>&]/g, "")) + "</div>" +
-      "<div>DWG dosyasını IntelliCAD'de <b>Farklı Kaydet → AutoCAD 2010 Çizimi (*.dwg)</b> olarak kaydedip tekrar deneyin.</div>";
+      (tur === "dwg" ? "<div>DWG dosyasını IntelliCAD'de <b>Farklı Kaydet → AutoCAD 2010 Çizimi (*.dwg)</b> olarak kaydedip tekrar deneyin.</div>" : "");
     return;
   }
   if(kapandi) return;
   const {T, birim:br} = sonuc;
+  if(rapor){ Object.entries(T.sayac.atlanan).forEach(([t, n]) => { rapor.atlanan[t] = (rapor.atlanan[t] || 0) + n; }); T.sayac.atlanan = rapor.atlanan; }
+  k.aktarimRaporu = rapor;
   if(!isFinite(T.min[0])){ yuk.innerHTML = "<b>Çizimde gösterilecek 3B geometri bulunamadı.</b>" + uyariYazisi(T); return; }
 
   // Kadraj: 3B yüzeyler varsa onlara, yoksa çizgilerin %1–%99 aralığına göre (uzaktaki tek tük çizgiler modeli küçültmesin).
@@ -536,14 +564,24 @@ export async function cadGoster(o){
   T.gruplar.forEach(g => {
     const grup = katmanNesne[g.katman] || (katmanNesne[g.katman] = {g:new THREE.Group(), renk:g.renk});
     if(g.ucgen.length){
-      const geo = new THREE.BufferGeometry(), poz = diz(g.ucgen); geo.setAttribute("position", new THREE.BufferAttribute(poz, 3)); geo.computeVertexNormals();
+      const geo = new THREE.BufferGeometry(), poz = diz(g.ucgen); geo.setAttribute("position", new THREE.BufferAttribute(poz, 3));
+      // İçe aktarılan modeller (FBX / OBJ / GLB) kendi yüzey normallerini, doku koordinatlarını ve malzemelerini getirir
+      const or = g.orijinal, uvVar = g.uv && g.uv.length === poz.length / 3 * 2;
+      if(g.normal && g.normal.length === poz.length) geo.setAttribute("normal", new THREE.Float32BufferAttribute(g.normal, 3)); else geo.computeVertexNormals();
+      if(uvVar && or && or.map) geo.setAttribute("uv", new THREE.Float32BufferAttribute(g.uv, 2));
       // AutoCAD'in 7 numaralı rengi (siyah / beyaz) yüzeylerde açık gri gösterilir; çizgiler koyu kalır
-      const ortak = {side:THREE.DoubleSide, flatShading:true, polygonOffset:true, polygonOffsetFactor:1, polygonOffsetUnits:1};
+      const ortak = {side:THREE.DoubleSide, flatShading:!(g.normal && g.normal.length === poz.length), polygonOffset:true, polygonOffsetFactor:1, polygonOffsetUnits:1};
       const cadRenk = g.renk === ACI_TEMEL[7] ? 0xd9d5cf : g.renk;
-      const cad = new THREE.MeshStandardMaterial({...ortak, color:cadRenk, roughness:.85, metalness:0});
-      const s = sunumMalzemesi(g.katman, g.renk) || {renk:cadRenk, puruz:.6, cila:.1}, d = s.doku && doku(s.doku);
+      const orHarita = or && uvVar ? or.map : null, orSaydam = or && or.opaklik < 1;
+      const cad = or ? new THREE.MeshStandardMaterial({...ortak, color:or.renk, map:orHarita, normalMap:or.normalMap && uvVar ? or.normalMap : null, roughness:or.puruz, metalness:or.metal,
+          transparent:orSaydam, opacity:or.opaklik, depthWrite:!orSaydam})
+        : new THREE.MeshStandardMaterial({...ortak, color:cadRenk, roughness:.85, metalness:0});
+      // İçe aktarılan modelde dosyadaki malzeme (renk, doku, parlaklık) kullanılır; DWG / DXF'te katman adından gerçekçi malzeme tahmin edilir
+      const s = or ? {renk:or.renk, puruz:or.puruz, metal:or.metal, saydam:orSaydam ? or.opaklik : 0, cila:or.puruz < .3 ? .3 : .1} : sunumMalzemesi(g.katman, g.renk) || {renk:cadRenk, puruz:.6, cila:.1};
+      const d = s.doku && doku(s.doku);
       if(d) geo.setAttribute("uv", new THREE.BufferAttribute(kutuUV(poz, d.tekrar), 2));
-      const gercek = new THREE.MeshPhysicalMaterial({...ortak, color:s.renk, roughness:s.puruz, metalness:s.metal || 0, map:d ? d.tex : null,
+      const gercek = new THREE.MeshPhysicalMaterial({...ortak, color:s.renk, roughness:s.puruz, metalness:s.metal || 0, map:d ? d.tex : orHarita,
+        normalMap:!d && orHarita && or.normalMap ? or.normalMap : null,
         clearcoat:s.cila || 0, clearcoatRoughness:.3, transparent:!!s.saydam, opacity:s.saydam || 1, depthWrite:!s.saydam});
       const m = new THREE.Mesh(geo, gercek); m.userData = {cad, gercek, katman:g.katman};
       m.castShadow = !s.saydam && !ZEMIN.test(g.katman); m.receiveShadow = true;
@@ -609,7 +647,7 @@ export async function cadGoster(o){
   bilgi.innerHTML = '<span>' + (isFinite(T.ymin[0]) ? 'Model' : 'Çizim') + ' boyutu: <b>' + ol(boy[0]) + ' × ' + ol(boy[1]) + ' × ' + ol(boy[2]) + (br ? ' ' + br : '') + '</b> (en × derinlik × yükseklik)</span>' +
     '<span>' + (say.kati ? say.kati + ' katı · ' : '') + say.yuz + ' yüzey · ' + say.cizgi + ' çizgi</span>' + uyariYazisi(say) +
     '<span style="margin-left:auto">Döndür: sürükle · Kaydır: iki parmak / sağ tık · Yakınlaş: tekerlek' +
-    (/\.stl$/i.test(o.ad || "") || o.ornek ? '' : ' · DWG okuma: <a href="https://github.com/mlightcad/libredwg-web" target="_blank" rel="noopener" style="color:inherit">LibreDWG</a> (GPL-3.0)') + '</span>';
+    (tur !== "dwg" ? '' : ' · DWG okuma: <a href="https://github.com/mlightcad/libredwg-web" target="_blank" rel="noopener" style="color:inherit">LibreDWG</a> (GPL-3.0)') + '</span>';
 
   /* --- Malzeme kütüphanesinden malzeme atama ---
      o.malzeme: {liste:[{id, ad, uretici, kod, kategori, renk:"#rrggbb", parlaklik, puruzluluk (0–100), olcek:{u,v}, yon, kucuk}],
@@ -678,12 +716,12 @@ export async function cadGoster(o){
     if(eskiVurgu) vurgula(ad);
     ciz();
   };
-  const malzemePaneli = () => alan.querySelector(".cad-malzeme");
+  const malzemePaneli = () => alan.querySelector(".cad-malzeme:not(.cad-rapor)");
   function malzemePaneliKapat(){ const p = malzemePaneli(); if(p){ p.remove(); vurgula(null); secKatman = null; const b = k.querySelector('[data-m="malzeme"]'); if(b) b.classList.remove("acik"); ciz(); } }
   const atamaKaydet = () => {
     const d = malzemePaneli() && malzemePaneli().querySelector(".cm-durum");
     if(!mk.kaydet){ if(d) d.textContent = mk.kaydetmeNedeni || "Kaydedilmez"; return; }
-    clearTimeout(kaydetZaman); if(d) d.textContent = "Kaydediliyor…";
+    clearTimeout(kaydetZaman); if(d) d.textContent = "Kaydediliyor…"; k.dataset.malzemeKayit = "bekliyor";
     kaydetZaman = setTimeout(async () => {
       try{ await mk.kaydet(Object.assign({}, atama)); const x = malzemePaneli(); if(x) x.querySelector(".cm-durum").textContent = "Kaydedildi"; k.dataset.malzemeKayit = "tamam"; }
       catch(e){ const x = malzemePaneli(); if(x) x.querySelector(".cm-durum").textContent = "Kaydedilemedi"; k.dataset.malzemeKayit = "hata"; }
@@ -939,12 +977,71 @@ export async function cadGoster(o){
     }
   };
 
+  /* --- Aktarım raporu: okunamayan, atlanan, bulunamayan her şey; dosyadaki malzemeler; birim / eksen varsayımları --- */
+  const raporBtn = k.querySelector('[data-m="rapor"]');
+  if(!rapor) raporBtn.style.display = "none";
+  const modelMi = /^(fbx|obj|glb|gltf)$/.test(tur);
+  const okunanYazi = () => "Okunan: " + say.yuz + " yüzey, " + say.cizgi + " çizgi" + (say.kati ? ", " + say.kati + " katı" : "") + ", " + Object.keys(katmanNesne).length + (modelMi ? " malzeme grubu" : " katman");
+  const raporSatirlari = () => {
+    const r = rapor, l = [];
+    l.push("Dosya: " + (o.ad || "") + " (" + r.bicim + ")");
+    if(r.birim) l.push("Birim: " + r.birim);
+    if(r.eksen) l.push("Yukarı eksen: " + r.eksen);
+    l.push(okunanYazi());
+    const uy = r.uyarilar.slice(); uyariYazisi(say, true).forEach(x => uy.push(x));
+    if(uy.length){ l.push("", "UYARILAR"); uy.forEach(x => l.push("- " + x)); }
+    if(r.notlar.length){ l.push("", "NOTLAR"); r.notlar.forEach(x => l.push("- " + x)); }
+    const at = Object.entries(r.atlanan); if(at.length){ l.push("", "GÖSTERİLMEYEN NESNELER"); at.forEach(([t, n]) => l.push("- " + t + ": " + n)); }
+    if(r.malzemeler.length){ l.push("", "DOSYADAKİ MALZEMELER (" + r.malzemeler.length + ")");
+      r.malzemeler.forEach(m => l.push("- " + m.ad + " · renk " + m.renk + (m.doku ? " · doku " + m.doku : " · dokusuz") + (m.normal ? " · normal " + m.normal : "") + " · pürüzlülük " + m.puruzluluk + (m.opaklik < 100 ? " · opaklık " + m.opaklik : ""))); }
+    if(r.eksik.length){ l.push("", "BULUNAMAYAN BAĞLI DOSYALAR"); r.eksik.forEach(x => l.push("- " + x)); }
+    if(r.kullanilmayan.length){ l.push("", "KULLANILMAYAN DOSYALAR"); r.kullanilmayan.forEach(x => l.push("- " + x)); }
+    return l;
+  };
+  const raporAc = () => {
+    malzemePaneliKapat();
+    const kp = alan.querySelector(".cad-katman"); if(kp){ kp.remove(); k.querySelector('[data-m="katman"]').classList.remove("acik"); }
+    raporBtn.classList.add("acik");
+    const p = document.createElement("div"); p.className = "cad-malzeme cad-rapor";
+    const r = rapor, uy = r.uyarilar.concat(uyariYazisi(say, true));
+    const liste = (bas, l, sinif) => l.length ? '<div class="cr-baslik">' + bas + '</div><ul class="' + (sinif || "") + '">' + l.map(x => '<li>' + yazHtml(x) + '</li>').join("") + '</ul>' : '';
+    p.innerHTML = '<div class="cm-ust"><b>Aktarım raporu</b><button data-cr="indir">İndir</button><button data-cr="kapat" aria-label="Kapat">✕</button></div><div class="cr-govde">' +
+      '<div class="cm-ipucu">' + yazHtml((o.ad || "") + " · " + r.bicim) + '<br>' + yazHtml(okunanYazi()) + '</div>' +
+      (r.birim ? '<div class="cr-satir"><span>Birim</span><small>' + yazHtml(r.birim) + '</small></div>' : '') +
+      (modelMi ? '<div class="cr-sec">Ölçüler yanlışsa birimi seçin: <button data-cr="birim" data-v="mm">mm</button><button data-cr="birim" data-v="cm">cm</button><button data-cr="birim" data-v="m">m</button></div>' +
+        '<div class="cr-satir"><span>Yukarı eksen</span><small>' + yazHtml(r.eksen) + '</small></div><div class="cr-sec">Model yan yatmışsa: <button data-cr="eksen">' + (o.eksen === "z" ? "Y ekseni yukarı aç" : "Z ekseni yukarı aç") + '</button></div>' : '') +
+      (uy.length ? liste("Uyarılar (" + uy.length + ")", uy, "cr-uyari") : '<div class="cr-tamam">Aktarılamayan bilgi bulunmadı.</div>') +
+      liste("Notlar", r.notlar) +
+      liste("Gösterilmeyen nesneler", Object.entries(r.atlanan).map(([t, n]) => t + ": " + n)) +
+      (r.malzemeler.length ? '<div class="cr-baslik">Dosyadaki malzemeler (' + r.malzemeler.length + ')</div>' + r.malzemeler.map(m => '<div class="cr-mal"><i style="background:' + yazHtml(m.renk) + '"></i><span><b>' + yazHtml(m.ad) + '</b><small>' +
+        yazHtml([m.doku ? "Doku: " + m.doku : "Dokusuz", m.normal ? "Normal: " + m.normal : "", "Pürüzlülük " + m.puruzluluk, m.opaklik < 100 ? "Opaklık " + m.opaklik : ""].filter(Boolean).join(" · ")) + '</small></span></div>').join("") +
+        (mk ? '<div class="cm-ipucu">Malzeme adları kütüphanedeki ADeko adı / ürün koduyla otomatik eşleştirilir; “Malzeme” düğmesiyle değiştirilebilir.</div>' : '') : '') +
+      liste("Bulunamayan bağlı dosyalar", r.eksik, "cr-uyari") + liste("Kullanılmayan dosyalar", r.kullanilmayan) + '</div>';
+    p.addEventListener("click", e => {
+      const b = e.target.closest("button"); if(!b) return; e.stopPropagation();
+      const c = b.getAttribute("data-cr");
+      if(c === "kapat"){ p.remove(); raporBtn.classList.remove("acik"); }
+      else if(c === "indir"){
+        const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([raporSatirlari().join("\r\n")], {type:"text/plain;charset=utf-8"}));
+        a.download = (o.ad || "cizim").replace(/\.\w+$/, "") + "-aktarim-raporu.txt"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      }
+      else if(c === "birim" || c === "eksen"){ const ek = c === "birim" ? {birim:b.getAttribute("data-v")} : {eksen:o.eksen === "z" ? "y" : "z"}; kapat(); cadGoster(Object.assign({}, o, ek)); }
+    });
+    alan.appendChild(p);
+  };
+  const raporKapat = () => { const p = alan.querySelector(".cad-rapor"); if(p){ p.remove(); raporBtn.classList.remove("acik"); } };
+  if(rapor && (rapor.uyarilar.length || rapor.eksik.length || uyariYazisi(say, true).length)){
+    const a = document.createElement("button"); a.className = "cad-rapor-uyari"; a.setAttribute("data-m", "rapor");
+    a.textContent = "⚠ " + (rapor.uyarilar.length + uyariYazisi(say, true).length) + " aktarım uyarısı — raporu gör"; bilgi.insertBefore(a, bilgi.firstChild);
+  }
+
   k.addEventListener("click", e => {
     const b = e.target.closest("button"); if(!b || b.hasAttribute("data-r")) return;
     const gAd = b.getAttribute("data-g"), m = b.getAttribute("data-m");
     if(renderSurdu && m !== "kapat") return;
     if(gAd) return gorunum(gAd, gAd === "tum");
     if(m === "render") return renderAl();
+    if(m === "rapor"){ if(alan.querySelector(".cad-rapor")) return raporKapat(); return raporAc(); }
     if(m === "sunum"){
       sunum = !sunum; b.classList.toggle("acik", sunum); b.textContent = sunum ? "Gerçekçi" : "CAD renkleri";
       yuzeyler.concat(kenarlar, cizgiler).forEach(x => { x.material = sunum ? x.userData.gercek : x.userData.cad; });
@@ -955,10 +1052,11 @@ export async function cadGoster(o){
       yuzeyler.forEach(x => { x.visible = m === "kati"; }); kenarlar.forEach(x => { x.visible = true; });
       k.querySelector('[data-m="kati"]').classList.toggle("acik", m === "kati"); k.querySelector('[data-m="tel"]').classList.toggle("acik", m === "tel"); ortamAyarla(); ciz();
     } else if(m === "malzeme"){
+      raporKapat();
       if(malzemePaneli()) malzemePaneliKapat(); else malzemePaneliAc();
     } else if(m === "katman"){
       const p = alan.querySelector(".cad-katman"); if(p){ p.remove(); b.classList.remove("acik"); return; }
-      malzemePaneliKapat();
+      malzemePaneliKapat(); raporKapat();
       b.classList.add("acik");
       const d = document.createElement("div"); d.className = "cad-katman";
       d.innerHTML = Object.keys(katmanNesne).sort().map(ad => '<label><input type="checkbox" data-k="' + ad.replace(/"/g, "&quot;") + '"' + (katmanNesne[ad].g.visible ? ' checked' : '') + '><i style="background:#' +
@@ -971,11 +1069,12 @@ export async function cadGoster(o){
     }
   });
 }
-function uyariYazisi(say){
+function uyariYazisi(say, liste){
   const l = [];
   if(say.katiBos) l.push(say.katiBos + " katı okunamadı (DWG 2013 ve sonrası katı verisi desteklenmiyor: IntelliCAD'de “AutoCAD 2010 Çizimi” olarak kaydedin)");
   if(say.katiSorun) l.push(say.katiSorun + " katının bir kısmı çözülemedi");
   const at = Object.keys(say.atlanan || {}).filter(t => !/^(TEXT|MTEXT|DIMENSION|ATTRIB|ATTDEF|HATCH|POINT|VIEWPORT|XLINE|RAY|MULTILEADER|LEADER|TOLERANCE|ACAD_TABLE|TABLE|WIPEOUT|IMAGE|MLINE|SHAPE|ARC_DIMENSION|OLE2FRAME|OLEFRAME)$/.test(t));
   if(at.length) l.push("Gösterilmeyen: " + at.map(t => t + " (" + say.atlanan[t] + ")").join(", "));
+  if(liste) return l;
   return l.length ? '<span class="uyari">' + l.join(" · ").replace(/[<>&]/g, "") + '</span>' : '';
 }
